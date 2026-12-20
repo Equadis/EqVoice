@@ -27,7 +27,7 @@ SS = 8                                                   # supersampling: drawn 
 ICONS = ROOT / "tools" / "art" / "voice-icons"
 VOICE = {"VoiceSpeaking.tga": "speaking", "VoiceOpen.tga": "open", "VoiceKnown.tga": "known", "VoiceMuted.tga": "muted", "VoiceDeafened.tga": "deafened"}
 # vol_high = speaking.png, vol_mid = open.png, vol_low = known.png (see addon Icons.lua)
-NAMES = ("MicroUp.tga", "MicroDown.tga", "Logo.tga", "RoundFill.tga", "Knob.tga", "VoiceX.tga", "IconClose.tga", "IconDown.tga", "IconLeft.tga", "IconRight.tga") + tuple(sorted(VOICE))
+NAMES = ("MicroUp.tga", "MicroDown.tga", "Logo.tga", "Knob.tga", "VoiceX.tga", "IconClose.tga", "IconDown.tga", "IconLeft.tga", "IconRight.tga", "Ocean.tga") + tuple(sorted(VOICE))
 
 
 def write_tga(img: Image.Image, path: Path) -> None:
@@ -164,17 +164,6 @@ def icon_down() -> Image.Image:
     return img
 
 
-def round_fill() -> Image.Image:
-    """16 x 16, white, with corners rounded at a radius of 8 (a pill at that size): the addon cuts it in nine to draw any rounded rectangle, tinted
-    with SetVertexColor. The 1.12 client cannot round a backdrop, so every panel, button and bar is made of these pieces."""
-    big = Image.new("L", (16 * SS, 16 * SS), 0)
-    ImageDraw.Draw(big).rounded_rectangle([0, 0, 16 * SS - 1, 16 * SS - 1], radius=8 * SS, fill=255)
-    a = big.resize((16, 16), Image.LANCZOS)
-    img = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
-    img.putalpha(a)
-    return img
-
-
 def knob() -> Image.Image:
     """16 x 16, white: a disc that fills the square exactly (anti-aliased), the slider knob. Drawn on a square it is a perfect circle."""
     big = Image.new("L", (16 * SS, 16 * SS), 0)
@@ -184,15 +173,27 @@ def knob() -> Image.Image:
     return img
 
 
+def ocean() -> Image.Image:
+    """256 x 256: the Bubbles skin's still picture (EqUpdater, skins/bubbles/backgrounds/ocean-still.png), cropped to the panel's shape,
+    darkened and faded into the skin's navy at the bottom. The addon stretches it behind every window; it is soft, so small is enough."""
+    src = Image.open(ICONS.parent / "ocean-still.png").convert("RGB").resize((256, 256), Image.LANCZOS)
+    navy = Image.new("RGB", src.size, (6, 19, 45))
+    mask = Image.new("L", src.size, 0)
+    d = ImageDraw.Draw(mask)
+    for y in range(256):                                              # how much navy: a little at the top, most at the bottom
+        d.line((0, y, 255, y), fill=int(255 * (0.22 + 0.50 * (y / 255.0))))
+    return Image.composite(navy, src, mask).convert("RGBA")
+
+
 def make(out: Path = OUT) -> list:
     out.mkdir(parents=True, exist_ok=True)
     arts = {"MicroUp.tga": frame(False), "MicroDown.tga": frame(True)}
     arts.update({tga: voice_icon(png) for tga, png in VOICE.items()})
-    arts["RoundFill.tga"] = round_fill()
     arts["Knob.tga"] = knob()
     arts["VoiceX.tga"] = voice_x()
     arts["IconClose.tga"], arts["IconDown.tga"] = icon_close(), icon_down()
     arts["IconLeft.tga"], arts["IconRight.tga"] = icon_side(False), icon_side(True)
+    arts["Ocean.tga"] = ocean()
     arts["Logo.tga"] = Image.open(ICONS.parent / "eqvoice-logo.png").convert("RGBA").resize((64, 64), Image.LANCZOS)      # the panel's header: EqUpdater's icon
     for name, img in arts.items():
         write_tga(img, out / name)

@@ -197,6 +197,8 @@ local function newFrame(name, kind, parent, template)
 	function f:GetBottom() return self.layout and (self.layout[2] / self:GetEffectiveScale()) or nil end
 	function f:CreateTexture()
 		local t = newTexture()
+		local owner = self
+		function t:GetParent() return owner end
 		self.textures[table.getn(self.textures) + 1] = t
 		return t
 	end

@@ -325,14 +325,13 @@ do
 			check(apart, c[5] .. " and " .. d[5] .. " do not overlap")
 		end
 	end
-	-- every shape is rounded: nine pieces of the rounded fill, tinted (the client cannot round a backdrop)
+	-- the Bubbles skin: square shapes (a fill and a four-strip ring) over the ocean picture
 	for _, w in ipairs({ f, f.bOpen, f.bMicDev, f.sGate.frame }) do
-		check(w.rbox and table.getn(w.rbox.fill.t) == 9, (w.name or "the window") .. " is drawn in nine rounded pieces")
+		check(w.rbox and table.getn(w.rbox.fill.t) == 1 and table.getn(w.rbox.edge.t) == 4, (w.name or "the window") .. " is a square with a ring")
 	end
-	eq(f.bOpen.rbox.fill.t[1].path, ART .. "RoundFill.tga", "cut from the one rounded picture")
-	eq(f.bOpen.rbox.fill.t[1].tc[2], 0.5, "the top left corner piece is the picture's top left quarter")
-	check(f.bOpen.rbox.fill.t[1].w <= 8 and f.bOpen.rbox.fill.t[1].w >= 3, "the corner is a few pixels")
-	eq(f.bOpen.fs.shadow[1], 0, "button text has no shadow (dark letters on gold came out smeared)")
+	eq(f.rbox.fill.t[1].path, ART .. "Ocean.tga", "the window shows the ocean")
+	eq(f.bOpen.rbox.fill.t[1].path, "Interface\\Buttons\\WHITE8X8", "a button is a flat face")
+	eq(f.bOpen.fs.shadow[1], 0, "button text has no shadow")
 	for i = 1, table.getn(f.fontStrings) do
 		local fs = f.fontStrings[i]
 		local l, tp, r, b = rect(fs)
@@ -1021,10 +1020,6 @@ do
 	-- your own icon, in the order of what matters
 	local function mine(fields) app(fields); return I.Resolve("Me", Stub.now) end
 	eq(mine(BASE), "o", "ready and quiet")
-	eq(mine(BASE .. " vl=3 wh=1"), "w", "whisper key: even a loud microphone uses VoiceOpen")
-	eq(mine(BASE .. " vl=0 wh=1"), "o", "holding the whisper key silently is idle")
-	eq(mine(BASE .. " vl=3 wh=1 deaf=1"), "n", "deafened whisper uses the quiet voice secondary icon")
-	eq(mine(BASE .. " vl=3 wh=1 mute=1"), "m", "muted wins over the whisper icon")
 	eq(mine(BASE .. " vl=1"), "w", "you are speaking quietly"); eq(mine(BASE .. " vl=2"), "s", "you are speaking"); eq(mine(BASE .. " vl=3"), "l", "you are yelling")
 	eq(mine(BASE .. " vl=1 mute=1"), "m", "muted wins over speaking"); eq(mine(BASE .. " vl=1 mute=1 deaf=1"), "D", "deafened and muted: both icons"); eq(mine(BASE .. " vl=1 mute=0 deaf=1"), "n", "deafened, microphone open and speaking quietly"); eq(mine(BASE .. " vl=2 mute=0 deaf=1"), "q", "speaking: the deaf icon and the two bubbles"); eq(mine(BASE .. " vl=0 mute=0 deaf=1"), "p", "quiet: the deaf icon and the quiet one"); eq(mine(BASE .. " vl=3 mute=0 deaf=1"), "r", "yelling")
 	eq(mine("level=ok mode=ptt mute=0 deaf=0 tx=0 talk=0 vol=100 near=0 conn=0 key=F9 game=1 hub=1 mic=ok"), "m", "push to talk with the key up: closed")
@@ -1419,38 +1414,21 @@ do
 	_G.UnitPosition = was
 end
 
-sec("voice ui: the whisper key and noise suppression")
+sec("voice ui: noise suppression")
 do
 	local OV = login()
 	local P = OV.Panel
-	put(OV, 1, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=none wh=0 dn=1" })
+	put(OV, 1, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok dn=1" })
 	Stub.Click(EqVoiceIndicator, "LeftButton")
 	local f = EqVoicePanel
 	Stub.Advance(0.5)
-	eq(f.bWhisper.text, "Whisper: none", "no whisper key to begin with"); eq(f.bWhisper.highlight, false, "")
+	eq(f.bWhisper, nil, "there is no whisper key")
 	eq(f.bDenoise.text, "Noise Suppression: On", "noise suppression is on"); eq(f.bDenoise.highlight, true, "and lit")
-	check(f.bTestMic.pt[5] == f.bDenoise.pt[5] and f.bDenoise.pt[5] == f.bWhisper.pt[5], "the three share a row")
-	check(f.bTestMic.pt[4] < f.bDenoise.pt[4] and f.bDenoise.pt[4] < f.bWhisper.pt[4], "Test Microphone, Noise Suppression, Whisper from the left")
+	check(f.bTestMic.pt[5] == f.bDenoise.pt[5] and f.bTestMic.pt[4] < f.bDenoise.pt[4], "Test Microphone and Noise Suppression share a row")
 	Stub.Click(f.bDenoise); eq(lastSent(OV), "denoise 0", "the switch turns it off")
 	Stub.Advance(0.25); eq(f.bDenoise.text, "Noise Suppression: Off", "and says so at once")
-	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=none wh=0 dn=0" })
+	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok dn=0" })
 	Stub.Click(f.bDenoise); eq(lastSent(OV), "denoise 1", "and back on")
-	-- choosing the whisper key
-	_G.arg1 = nil
-	Stub.Click(f.bWhisper); Stub.Advance(0.25)
-	local c = EqVoiceKeyCapture
-	check(c ~= nil and c.shown, "the key listener is up"); check(string.find(f.bWhisper.text, "Press a key", 1, true), "the whisper button asks for a key")
-	check(not string.find(f.bKey.text, "Press a key", 1, true), "and the push-to-talk button does not")
-	_G.arg1 = "LSHIFT"; c.scripts.OnKeyDown()
-	eq(lastSent(OV), "wkey LSHIFT", "the whisper key goes to the app, not the push-to-talk one")
-	put(OV, 3, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=Left_Shift wh=0 dn=1" }); Stub.Advance(0.5)
-	eq(f.bWhisper.text, "Whisper: Left Shift", "the app's name for the key is shown")
-	put(OV, 4, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=Left_Shift wh=1 dn=1" }); Stub.Advance(0.5)
-	eq(f.bWhisper.highlight, true, "the button is lit while the key is held")
-	-- Backspace takes it away
-	Stub.Click(f.bWhisper); _G.arg1 = "BACKSPACE"; c.scripts.OnKeyDown()
-	eq(lastSent(OV), "wkey none", "Backspace removes the whisper key")
-	Stub.Click(f.bWhisper); Stub.Click(f.bWhisper); eq(P.capturing, false, "a second click cancels")
 	eq(P.error, nil, "no drawing error")
 end
 

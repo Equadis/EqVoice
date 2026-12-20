@@ -6,7 +6,7 @@
 
 ## What it is
 
-- **Natural distance.** Full volume up close, fading smoothly with distance. A raised voice carries further, a quiet one less far, and a whisper key halves your range.
+- **Natural distance.** Full volume up close, fading smoothly with distance. A raised voice carries further, a quiet one less far.
 - **Directional sound.** Headphones put each voice to the left, right, front or back of you. Speakers and mono are there too.
 - **Clean voice.** Noise suppression, a keyboard-click filter, and a one-minute Calibrate that sets the sensitivity to your room.
 - **Open mic or push to talk.** One-key mute, deafen, and a microphone test.

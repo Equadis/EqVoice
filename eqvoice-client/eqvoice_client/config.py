@@ -39,8 +39,6 @@ DEFAULTS = {
         "ptt_code": "F9",         # physical key (KeyboardEvent.code); resolved through your keyboard layout
         "ptt_vk": 0,              # Windows virtual key; derived from ptt_code at start, or a mouse button
         "ptt_label": "F9",
-        "whisper_vk": 0,          # the key held to whisper (speak at half range, like Simple Voice Chat's whisper); 0 = none
-        "whisper_label": "",
         "denoise": True,          # RNNoise noise suppression on the microphone (a neural network that takes breathing, fans and keyboards out of the voice)
         "ptt_release_ms": 200,
         "processing": True,       # echo cancellation, noise suppression, auto gain (turn off to debug)

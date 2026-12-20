@@ -173,6 +173,7 @@ function Wizard.Build()
 	f.bNext = newButton(f, "EqVoiceWizardNext", "Next", 110, 306, -322, function()
 		if Wizard.page >= Wizard.PAGES then Wizard.Finish(true) else Wizard.Go(Wizard.page + 1) end
 	end)
+	ui.primary(f.bNext)
 
 	if UISpecialFrames then table.insert(UISpecialFrames, "EqVoiceWizard") end
 	f:SetScript("OnHide", safe(function()

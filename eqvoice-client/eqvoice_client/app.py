@@ -274,8 +274,6 @@ class App:
         # the tail that keeps a push-to-talk word from being clipped would swallow a quick second press of the mute key, so open mic has none
         self.ptt = KeyPoller(lambda: int(cfg.audio.ptt_vk), self._on_ptt,
                              lambda: 0 if cfg.audio.mode == "open" else int(cfg.audio.ptt_release_ms))
-        self.whisper_down = False                       # the whisper key is held: the people near you hear you as if you were twice as far away
-        self.whisper = KeyPoller(lambda: int(cfg.audio.get("whisper_vk", 0) or 0), self._on_whisper, lambda: 100)
 
     def _hook_trace(self, src) -> None:
         for part in getattr(src, "parts", None) or [src]:
@@ -393,10 +391,6 @@ class App:
         for p in self.pages:
             p.put({"t": "log", "line": line}, droppable=True)
 
-    def _on_whisper(self, down: bool) -> None:
-        self.whisper_down = down
-        trace("whisper", down=down, key=str(self.cfg.audio.get("whisper_label", "")))
-
     def _on_ptt(self, down: bool) -> None:
         self.ptt_down = down
         log.debug("ptt %s", "down" if down else "up")
@@ -434,10 +428,10 @@ class App:
             self.last_deaf = d
             self.last_muted = bool(self.cfg.audio.muted)                 # (the mute that comes or goes with a deafen is part of its blip)
             self.media({"cmd": "deafen", "value": d})
-        st = (not tx, d, bool(self.whisper_down))
+        st = (not tx, d)
         if st != self.last_state:
             self.last_state = st
-            self.media({"cmd": "self_state", "mute": st[0], "deaf": st[1], "whisper": st[2]})       # what the people you are connected to are told about you
+            self.media({"cmd": "self_state", "mute": st[0], "deaf": st[1]})       # what the people you are connected to are told about you
         m = bool(self.cfg.audio.muted)
         if m != self.last_muted:
             if self.last_muted is not None and not d:
@@ -685,7 +679,7 @@ class App:
             return 0
         try:
             level = max(0, min(3, int(self.mic.get("vl") or 0)))
-            return 1 if self.whisper_down and level > 0 else level
+            return level
         except (TypeError, ValueError):
             return 0
 
@@ -733,7 +727,7 @@ class App:
                 "sp": self._spatial(), "mt": int(self.mic_test),
                 "tx": int(self.tx_enabled), "talk": int(talking), "vl": self._self_voice_level(), "vol": int(round(float(a.master_volume) * 100)), "ing": int(round(self._input_gain() * 100)),
                 "near": self.peers.nearby_count(), "conn": self.peers.counts()["CONNECTED"], "key": a.ptt_label or "?",
-                "wk": (a.get("whisper_label") or "none"), "wh": int(self.whisper_down), "dn": int(bool(a.get("denoise", True))),
+                "dn": int(bool(a.get("denoise", True))),
                 "game": int(view.status == "live"), "hub": int(self.signalling.state == "registered"),
                 "mic": self.mic.get("state") or "starting", "app": __version__, "boost": self._boost(), "gate": self._gate_label(),
                 "gdb": int(round(self._gate_db())), "cues": int(bool(a.get("cues", True))),
@@ -901,8 +895,6 @@ class App:
                 msg = {"cmd": "boost", "value": arg}
             elif cmd == "key" and arg:
                 msg = {"cmd": "ptt_key", "wow": arg}
-            elif cmd == "wkey" and arg:                                          # the whisper key ("none" takes it away)
-                msg = {"cmd": "whisper_key", "wow": arg}
             elif cmd == "denoise" and arg in ("0", "1"):
                 msg = {"cmd": "denoise", "value": arg == "1"}
             elif cmd in ("micdev", "spkdev"):
@@ -1563,22 +1555,6 @@ class App:
                 self.key_note = ("", 0.0)
             elif "wow" in m:
                 self.key_note = ("%s cannot be used as the key" % str(m["wow"])[:20], self.clock())
-        elif cmd == "whisper_key":
-            name = str(m.get("wow", ""))
-            if name.lower() == "none":
-                a.whisper_vk, a.whisper_label = 0, ""
-                trace("whisper_key", ok=True, label="none")
-            else:
-                k = vk_from_wow(name)
-                if k and k[0] != int(a.ptt_vk or 0):
-                    a.whisper_vk, a.whisper_label = k
-                    log.info("whisper key set to %s (virtual key 0x%02X)", k[1], k[0])
-                    self.key_note = ("", 0.0)
-                elif k:
-                    self.key_note = ("%s is the push-to-talk key already" % k[1], self.clock())
-                else:
-                    self.key_note = ("%s cannot be used as the key" % name[:20], self.clock())
-                trace("whisper_key", ok=bool(k), label=k[1] if k else "")
         elif cmd == "denoise":
             a.denoise = bool(m.get("value"))
             trace("denoise", on=a.denoise)
@@ -1692,7 +1668,6 @@ class App:
             asyncio.create_task(self._run_ticker(), name="ticker"),
             asyncio.create_task(self._run_meter(), name="meter"),
             asyncio.create_task(self.ptt.run(), name="ptt"),
-            asyncio.create_task(self.whisper.run(), name="whisper"),
         ]
         url = "http://127.0.0.1:%d/?token=%s" % (self.port, self.token)
         self.url = url

@@ -160,7 +160,6 @@ class Media {
     this.keyboard = true;           // keep keyboard clacks and other short noises off the microphone
     this.denoise = true;            // RNNoise on the microphone (a neural noise suppressor, in an audio worklet)
     this.denoiseOk = undefined;     // false when the suppressor could not be loaded: the microphone is sent without it
-    this.selfWhisper = false;       // the whisper key is held
     this.autoGain = false;          // the browser's automatic microphone level: off, so that a louder voice is heard as louder
     this.fxBroken = '';             // set when the chain went silent or could not be built: everything then plays plain
     this.spatial = 'headphones';    // where voices are heard from: 'mono', 'speakers' or 'headphones' (VM.spatialFor)
@@ -234,7 +233,7 @@ class Media {
       case 'curve': if (c.value) this.curve = Object.assign({}, VM.DEFAULT_CURVE, c.value); break;       // the boost option changed
       case 'level': this.autoLevel = !!c.value; break;
       case 'cue': this.cue(c.kind); break;
-      case 'self_state': this.selfMute = !!c.mute; this.selfDeaf = !!c.deaf; this.selfWhisper = !!c.whisper; this.peers.forEach((p) => this.sendState(p)); break;
+      case 'self_state': this.selfMute = !!c.mute; this.selfDeaf = !!c.deaf; this.peers.forEach((p) => this.sendState(p)); break;
       case 'gate':                                                          // the noise gate's mode and bar changed: the filter takes it live
         this.gateMode = c.mode === 'manual' ? 'manual' : 'auto';
         if (isFinite(Number(c.db))) this.gateDb = Number(c.db);
@@ -664,7 +663,7 @@ class Media {
 
   sendState(p) {
     if (p.dc && p.dc.readyState === 'open') {
-      try { p.dc.send(JSON.stringify({ t: 'state', mute: this.selfMute, deaf: this.selfDeaf, whisper: this.selfWhisper })); } catch (_) { /* a closing channel */ }
+      try { p.dc.send(JSON.stringify({ t: 'state', mute: this.selfMute, deaf: this.selfDeaf })); } catch (_) { /* a closing channel */ }
     }
   }
 
@@ -715,7 +714,7 @@ class Media {
         const db = VM.levelDb(this.lvBuf), dt = Math.min(0.1, (now - p.loudT) / 1000), rms = Math.pow(10, db / 20);
         p.loud.update(db, dt);
         const measured = p.va.update(db, p.loud.s, dt, p.loud.q);
-        const vl = p.whisper && measured > 0 ? 1 : measured;      // whispering uses the one-bubble icon, without changing audio gain
+        const vl = p.whisper && measured > 0 ? 1 : measured;      // someone on 1.0.1 holding its whisper key: the one-bubble icon, without changing audio gain
         if (vl !== p.vlevel) { p.vlevel = vl; send({ t: 'peer', sid: p.sid, ep: p.ep, type: 'vlevel', level: vl }); }
         // the browser's own energy and level figures stand still for a voice that goes through Web Audio, so the chain keeps them itself
         p.chainEnergy += rms * rms * dt;

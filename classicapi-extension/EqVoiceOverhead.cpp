@@ -22,6 +22,9 @@ Register original = nullptr;
 constexpr uintptr_t kRegister = 0x00704120;
 constexpr uintptr_t kResolve = 0x00515940;
 constexpr uintptr_t kProject = 0x0060F7F0;
+constexpr uintptr_t kNamePosition = 0x00608640;
+constexpr uintptr_t kCameraOffset = 0x65B8;         // world frame -> camera
+constexpr uintptr_t kCameraPosition = 0x08;         // camera -> float[3]
 constexpr uintptr_t kWorld = 0x00B4B2BC;
 constexpr uintptr_t kScale = 0x00832A44;
 constexpr uintptr_t kScriptScale = 0x007FFD68;
@@ -46,7 +49,7 @@ bool compatible() {
     if (info->dwFileVersionMS != MAKELONG(12, 1) ||
         info->dwFileVersionLS != MAKELONG(5875, 1)) return false;
     // Refuse addresses that do not map to committed executable/readable image pages.
-    for (uintptr_t a : {kRegister,kResolve,kProject,kWorld,kScale,kScriptScale,kAspect,kDivide,kIsString,kToString,kPushNumber,kPushNil}) {
+    for (uintptr_t a : {kRegister,kResolve,kProject,kNamePosition,kWorld,kScale,kScriptScale,kAspect,kDivide,kIsString,kToString,kPushNumber,kPushNil}) {
         MEMORY_BASIC_INFORMATION m{};
         if (!VirtualQuery(reinterpret_cast<void*>(a), &m, sizeof(m)) ||
             m.AllocationBase != exe || m.State != MEM_COMMIT ||
@@ -58,6 +61,17 @@ double coordinate(float a) {
     if (read<float>(kScale) == 0) return 0;
     float aspect = fn<float(__cdecl*)()>(kAspect)();
     return fn<double(__stdcall*)(float)>(kDivide)(aspect * read<float>(kScriptScale) * a);
+}
+// Yards from the camera to the unit's name, or a negative number when there is no camera.
+double cameraDistance(void* unit, void* world) {
+    void* camera = read<void*>(reinterpret_cast<uintptr_t>(world) + kCameraOffset);
+    if (!camera) return -1;
+    float name[3]{};
+    fn<void(__thiscall*)(void*,float*)>(kNamePosition)(unit, name);
+    const float* eye = reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(camera) + kCameraPosition);
+    double dx = name[0] - eye[0], dy = name[1] - eye[1], dz = name[2] - eye[2];
+    double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    return std::isfinite(d) ? d : -1;
 }
 int __fastcall point(void* L) {
     auto nil = fn<void(__fastcall*)(void*)>(kPushNil);
@@ -72,7 +86,10 @@ int __fastcall point(void* L) {
     if (!std::isfinite(x) || !std::isfinite(y)) { nil(L); return 1; }
     auto number = fn<void(__fastcall*)(void*,double)>(kPushNumber);
     number(L,x); number(L,y);
-    return 2;
+    double d = cameraDistance(unit, world);
+    if (d < 0) return 2;
+    number(L,d);
+    return 3;
 }
 void __fastcall registerHook(const char* name, LuaFn callback) {
     original(name,callback);
