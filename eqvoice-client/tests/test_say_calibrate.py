@@ -1,7 +1,5 @@
 """tools/say_calibrate.py: it must fit the /say cutoff from both sides' logs, from one side's, and from the addon's real words."""
 import random
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -13,7 +11,6 @@ sys.path.insert(0, str(ROOT / "tools"))
 import pipeline_report as pr  # noqa: E402
 import say_calibrate as sc  # noqa: E402
 
-LUAJIT = shutil.which("luajit")
 T = [0.0]
 
 
@@ -132,22 +129,6 @@ def test_the_default_config_can_be_updated(tmp_path):
     text = cfg.read_text()
     assert '"say_radius": 28.0,' in text and '"full_radius": 10.0,' in text and '"other": 1.0' in text and "wrote" in msg, "full_radius is left alone"
     assert "already" in sc.apply_default(28.2, cfg), "idempotent"
-
-
-@pytest.mark.skipif(LUAJIT is None, reason="luajit is not installed")
-def test_the_real_addons_words_are_understood():
-    out = subprocess.run([LUAJIT, str(ROOT / "eqvoice-addon" / "tests" / "say_sample.lua")], capture_output=True, encoding="utf-8",
-                         errors="replace", cwd=str(ROOT / "eqvoice-addon"), timeout=60)
-    assert out.returncode == 0, out.stderr
-    lines = [l[len("TRACE "):] for l in out.stdout.splitlines() if l.startswith("TRACE ")]
-    assert any(l.startswith("saycal start with Bobby") for l in lines) and any(l.startswith("saycal sent 1 to Bobby at 20.0 yd") for l in lines)
-    text = "\n".join(line("desktop", "identity character=Me realm=R login=1") if i == 0 else line("addon", l) for i, l in enumerate(["x"] + lines))
-    me = sc.Log("Me", pr.parse(text))
-    s = me.sessions[0]
-    assert s["partner"] == "Bobby" and len(s["sent"]) >= 4
-    assert [h["seq"] for h in s["heard"]] == [1, 2, 4, None], s["heard"]
-    assert [(k["seq"], k["who"]) for k in s["skipped"]] == [(3, "Bobby")], s["skipped"]
-    assert s["heard"][0]["dist"] == 22.0 and s["heard"][2]["dist"] == 42.0 and s["skipped"][0]["dist"] is not None
 
 
 def test_a_character_that_cannot_speak_can_still_be_the_listener():

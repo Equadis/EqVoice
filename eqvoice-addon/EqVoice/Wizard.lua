@@ -37,7 +37,6 @@ local function UI() return OV.Panel and OV.Panel.UI end
 local function fail(err)
 	if Wizard.error ~= tostring(err) then
 		Wizard.error = tostring(err)
-		OV.Trace("setup box error: " .. tostring(err))
 	end
 end
 

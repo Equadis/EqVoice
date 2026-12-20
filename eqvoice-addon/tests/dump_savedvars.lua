@@ -8,15 +8,7 @@ local Stub = require("wow_stub")
 Stub.root = here .. "/../EqVoice"
 
 local OV = Stub.Login({ inGuild = true })
-Stub.loopback = { SAY = true }
-OV.Slash("diag say")
-Stub.Advance(8)
-Stub.loopback = {}
-OV.Slash("diag yell")
-Stub.Advance(8)
-OV.Slash("diag api")
-OV.Log('a line with "quotes", a backslash \\ and a tab\t.')
-Stub.Hear("H:AAAAAAAA:1:4:1:2.7:4200:5800", "GUILD", "Alice")
+OV.Slash("radius 500")
 Stub.FireEvent("PLAYER_LOGOUT")
 
 local function ser(v, indent)

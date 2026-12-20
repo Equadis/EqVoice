@@ -20,8 +20,6 @@ OV.defaults = {
 	file      = true,
 	cell      = 6,
 	corner    = "TOPLEFT",
-	debug     = false,
-	-- chatTrace (nil = off): narrate every boundary in the chat too (/ev trace on). The bridge file carries the narration whatever this is.
 }
 
 local TICK         = 0.25
@@ -48,10 +46,8 @@ function OV.InitDB()
 	for k, v in pairs(OV.defaults) do
 		if EqVoiceDB[k] == nil then EqVoiceDB[k] = v end
 	end
-	if type(EqVoiceDB.diag) ~= "table" then EqVoiceDB.diag = {} end
 	if type(EqVoiceDB.ui) ~= "table" then EqVoiceDB.ui = {} end       -- the panel: window positions, indicator on/off
 	OV.db = EqVoiceDB
-	OV.debugOn = OV.db.debug
 	if not OV.db.opticalChosen then OV.db.optical = false end              -- an earlier version drew the block by default: only /ev bridge optical|both brings it back
 	OV.Bridge.optical = OV.db.optical
 	OV.Bridge.file = OV.db.file
@@ -115,9 +111,6 @@ function OV.Start()
 	OV.bucket = OV.Comm.NewBucket(OV.Comm.BUCKET_CAP, OV.Comm.BUCKET_RATE, OV.Now())
 	OV.Comm.nextHb = OV.Now() + 2 + math.random() * 2
 	OV.started = true
-	OV.Log("started as " .. tostring(OV.character) .. "-" .. tostring(OV.realm) .. " login " .. OV.loginId)
-	OV.Trace(string.format("identity: %s on %s, login id %s, file names %s", tostring(OV.character), tostring(OV.realm),
-		tostring(OV.loginId), OV.FileSafeName() and ("eqvoice-" .. OV.FileSafeName() .. ".txt / eqvoice-in-" .. OV.FileSafeName() .. ".txt") or "eqvoice.txt / eqvoice-in.txt"))
 	OV.Panel.Init()
 end
 
@@ -132,29 +125,12 @@ local function sameRoster(a, na, b, nb)
 end
 
 -- A new inbound file was accepted: take its configuration and roster.
-local function nameList(names, count)
-	local out = {}
-	for i = 1, math.min(count, 6) do out[i] = names[i] end
-	return table.concat(out, ",") .. (count > 6 and (",... (" .. count .. " in all)") or "")
-end
-
 function OV.ApplyInbox(now)
 	local I = OV.Inbox
 	OV.Lookup.Configure(I.config)
 	if not sameRoster(I.names, I.count, OV.Lookup.order, OV.Lookup.n) then
 		OV.Lookup.SetRoster(I.names, I.count)
-		OV.Log("roster: " .. I.count .. " names (seq " .. tostring(I.seq) .. ")")
-		OV.Trace("inbound: read " .. tostring(I.source) .. " seq " .. tostring(I.seq) .. " for " .. tostring(I.character) ..
-			": roster is now " .. I.count .. " name(s): " .. nameList(I.names, I.count))
-	elseif I.stats.accepted == 1 then
-		OV.Trace("inbound: read " .. tostring(I.source) .. " seq " .. tostring(I.seq) .. " for " .. tostring(I.character) ..
-			": " .. I.count .. " name(s)")
 	end
-	if I.idMismatch and I.lastReason ~= OV.lastMismatch then
-		OV.lastMismatch = I.lastReason
-		OV.Trace("inbound: IGNORED, " .. tostring(I.lastReason) .. " (this game is " .. tostring(OV.character) .. ")")
-	end
-	if I.test then OV.Log("inbox test message: " .. I.test) end
 	OV.dirty = true
 end
 
@@ -175,11 +151,6 @@ end
 -- ------------------------------------------------------------------ bridge
 
 function OV.BuildState(now)
-	if OV.Diag.demoUntil > now then
-		local d = OV.Diag.DemoState()
-		d.counter = OV.counter
-		return d
-	end
 	local F = OV.Frame
 	local optical, file = OV.Bridge.Active()
 	local fresh = OV.Inbox.Fresh(now)
@@ -206,32 +177,14 @@ local function publish(st)
 	local F = OV.Frame
 	OV.counter = OV.mod(OV.counter + 1, 65536)
 	st.counter = OV.counter
-	local full, why = F.Encode(st)
+	local full = F.Encode(st)
 	if not full then
-		OV.Log("frame encode failed: " .. tostring(why))
 		return false
 	end
 	local compact = full
 	if string.len(full) > F.OPTICAL_MAX then compact = F.Encode(st, F.OPTICAL_MAX) or full end
 	OV.lastBytes = full
-	local ok = OV.Bridge.Publish(full, compact)
-	-- narrate what went out: when the results changed, every 10 s as a heartbeat, and always on a write error
-	local parts = {}
-	for i = 1, math.min(table.getn(st.results), 4) do
-		parts[i] = string.format("%s %.1f yd", st.results[i].name, st.results[i].dist)
-	end
-	local summary = table.concat(parts, ", ")
-	local now = OV.Now()
-	local errNow = OV.Bridge.lastFileError ~= OV.lastTracedFileError
-	if summary ~= OV.lastTracedSummary or errNow or now - (OV.lastTracedPub or -100) >= 10 then
-		OV.lastTracedSummary, OV.lastTracedPub, OV.lastTracedFileError = summary, now, OV.Bridge.lastFileError
-		OV.Trace("outbound: frame #" .. OV.counter .. (ok and " written" or " NOT written") ..
-			" (" .. string.len(full) .. " bytes, file " .. (OV.Bridge.file and (OV.Bridge.FileApi() or "no api") or "off") ..
-			", optical " .. (OV.Bridge.optical and "on" or "off") .. ")" ..
-			(OV.Bridge.lastFileError and (" last file error: " .. OV.Bridge.lastFileError) or "") ..
-			", " .. table.getn(st.results) .. " result(s)" .. (summary ~= "" and (": " .. summary) or ""))
-	end
-	return ok
+	return OV.Bridge.Publish(full, compact)
 end
 
 function OV.PublishBridge(now, force)
@@ -256,12 +209,9 @@ function OV.Tick(now)
 	if OV.nearby then
 		local gone, n = OV.nearby:Expire(now)
 		for i = 1, n do
-			OV.Log("group heartbeat - " .. gone[i].sid .. " " .. tostring(gone[i].sender) .. " (timeout)")
 		end
 	end
 	OV.Comm.Tick(now)
-	OV.Diag.Tick(now)
-	OV.Calibrate.Tick(now)
 	if now - OV.lastInbox >= INBOX_POLL then
 		OV.lastInbox = now
 		if OV.Inbox.Poll(now) then OV.ApplyInbox(now) end
@@ -283,39 +233,19 @@ function OV.OnEvent(event, a1, a2, a3, a4)
 		if not OV.db then OV.InitDB() end
 		if not OV.started then
 			OV.Start()
-			OV.Log("v" .. OV.VERSION .. " loaded as " .. tostring(OV.character))        -- silent: nothing is printed at login
 		end
 		OV.locAt = -100
 	elseif event == "CHAT_MSG_ADDON" then
 		if not OV.started then return end
 		OV.Comm.OnAddon(a1, a2, a3, a4, now)
-		OV.Diag.OnAddon(a1, a2, a3, a4, now)
 	elseif event == "PLAYER_LOGOUT" then
 		if OV.started then
 			OV.Comm.SendBye(now)
-			OV.Trace("logout: sending the final frame so the desktop client leaves the roster")
 			OV.PublishLogout(now)
-			OV.SaveLog()
 		end
-	elseif event == "CHAT_MSG_SAY" then
-		if OV.started then OV.Calibrate.OnSay(a1, a2, a3, now) end
 	elseif event == "ZONE_CHANGED_NEW_AREA" then
 		OV.locAt = -100
 	end
-end
-
-function OV.SaveLog()
-	if not OV.db then return end
-	OV.Calibrate.Save()
-	local lines, n = OV.LogTail(120)
-	OV.db.log = lines
-	local ls = OV.Lookup.stats
-	OV.db.lastStats = {
-		frames = OV.Bridge.stats.frames, fileWrites = OV.Bridge.stats.fileWrites,
-		roster = OV.Lookup.n, scans = ls.scans, checked = ls.checked, loaded = ls.loaded, missed = ls.missed,
-		inboxAccepted = OV.Inbox.stats.accepted, inboxBad = OV.Inbox.stats.bad,
-		sent = OV.Comm.stats.sent, recv = OV.Comm.stats.recv, errors = OV.Comm.stats.errors,
-	}
 end
 
 -- ---------------------------------------------------------------- commands
@@ -340,7 +270,7 @@ local function status()
 	end
 	OV.Print("nearby (loaded, in report radius): " .. L.nresults .. (L.nresults > 0 and ("  " .. table.concat(near, ", ")) or ""))
 	OV.Print("inbox source: " .. tostring(I.source) .. "   outbound files: eqvoice.txt" ..
-		(OV.FileSafeName() and (" + eqvoice-" .. OV.FileSafeName() .. ".txt") or "") .. "   chat trace " .. (OV.db.chatTrace == true and "on" or "off"))
+		(OV.FileSafeName() and (" + eqvoice-" .. OV.FileSafeName() .. ".txt") or ""))
 	OV.Print("bridge file " .. (file and ("on via " .. OV.Bridge.FileApi()) or (OV.db.file and "wanted, no file API" or "off")) ..
 		"  optical " .. (optical and "on" or "off") .. " (" .. OV.db.corner .. ", cell " .. OV.db.cell .. ")" ..
 		"  frames " .. OV.Bridge.stats.frames .. "  file writes " .. OV.Bridge.stats.fileWrites)
@@ -370,11 +300,9 @@ local function listNearby()
 end
 
 local function help()
-	OV.Print("/ev status, nearby, log [n], on, off")
+	OV.Print("/ev status, nearby, on, off")
 	OV.Print("/ev bridge optical, file, both or off      /ev bridge corner <TOPLEFT..>   /ev bridge size <3-16>")
-	OV.Print("/ev trace on or off (narrate every boundary in the chat; off by default)     /ev debug on or off     /ev reset")
-	OV.Print("/ev say with <Name>, start (or listen, for a character that cannot /say), stop, report   measure how far /say carries (see Calibrate.lua)")
-	OV.Print("/ev diag api, nearby, name, inbox, lookupcost, all, say, yell, group, beacon, listen, rate, bridge, file, report")
+	OV.Print("/ev reset")
 	OV.Print("/ev transport off, auto, group, say or yell   (group heartbeats: a test harness, off by default)")
 end
 
@@ -395,9 +323,6 @@ function OV.Slash(msg)
 		status()
 	elseif cmd == "nearby" then
 		listNearby()
-	elseif cmd == "log" then
-		local lines, k = OV.LogTail(tonumber(w[2]) or 15)
-		for i = 1, k do OV.Print(lines[i]) end
 	elseif cmd == "on" then
 		OV.db.enabled = true
 		OV.Comm.nextHb = now
@@ -472,22 +397,11 @@ function OV.Slash(msg)
 				else OV.Print(string.format("your target is %d degrees to your %s (0 ahead, 90 beside you, 180 behind). Wrong side? /ev dir flip", math.floor(math.abs(d) + 0.5), d >= 0 and "RIGHT" or "LEFT")) end
 			end
 		end
-	elseif cmd == "trace" then
-		OV.db.chatTrace = (w[2] == "on") or nil
-		OV.Print("trace " .. (OV.db.chatTrace and "on: every boundary is narrated here and in the bridge file" or "off (the bridge file still carries it)"))
-	elseif cmd == "debug" then
-		OV.db.debug = (w[2] == "on")
-		OV.debugOn = OV.db.debug
-		OV.Print("debug " .. (OV.debugOn and "on" or "off"))
 	elseif cmd == "reset" then
 		OV.nearby:Clear()
 		OV.Lookup.Clear()
 		OV.Comm.stats = { sent = 0, errors = 0, throttled = 0, recv = 0, malformed = 0, reasons = {} }
 		OV.Print("cleared results and counters")
-	elseif cmd == "say" then
-		OV.Calibrate.Handle(w, n, now, rawWords)
-	elseif cmd == "diag" then
-		OV.Diag.Handle(w, n, now, rawWords)
 	else
 		help()
 	end
@@ -502,7 +416,6 @@ local function install()
 	f:RegisterEvent("PLAYER_ENTERING_WORLD")
 	f:RegisterEvent("PLAYER_LOGOUT")
 	f:RegisterEvent("CHAT_MSG_ADDON")
-	f:RegisterEvent("CHAT_MSG_SAY")
 	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 	f:SetScript("OnEvent", function()
 		OV.OnEvent(event, arg1, arg2, arg3, arg4)
@@ -517,7 +430,6 @@ local function install()
 	end)
 	OV.eventFrame = f
 	SLASH_EQVOICE1 = "/ev"
-	SLASH_EQVOICE2 = "/eqvdiag"
 	SlashCmdList["EQVOICE"] = function(msg) OV.Slash(msg) end
 	SLASH_EQVOICEUI1 = "/eqvc"
 	SLASH_EQVOICEUI2 = "/eqvoice"

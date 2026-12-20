@@ -5,7 +5,7 @@
 local Stub = {}
 
 Stub.root = nil           -- set by run.lua: path to eqvoice-addon/EqVoice
-Stub.files = { "Util", "Proto", "Nearby", "Frame", "Scan", "Inbox", "Lookup", "Direction", "Bridge", "Comm", "Status", "Control", "Panel", "Wizard", "Icons", "Diag", "Calibrate", "Core" }
+Stub.files = { "Util", "Proto", "Nearby", "Frame", "Scan", "Inbox", "Lookup", "Direction", "Bridge", "Comm", "Status", "Control", "Panel", "Wizard", "Icons", "Core" }
 
 local function reset()
 	Stub.now = 1000

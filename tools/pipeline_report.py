@@ -182,8 +182,8 @@ def evaluate(clients: list, hub: list, test_names: Optional[list] = None) -> lis
         Step(5, "Both register into the online roster", hint="the hub URL in the client (`hub_state`), the hub log for `registered`; a `name_in_use` error means the name is already online"),
         Step(6, "Each desktop receives the other character's name", hint="same realm? the roster is per realm; look at hub `roster_update` lines and the client's `roster_received`"),
         Step(7, "Inbound bridge: desktop writes the name, the addon reads it", hint="`inbound_written` = the file was written; `inbound_acked` = the game's frame says it read that seq; "
-                                                                                     "if only the first appears, run `/ev diag inbox` in game and `/ev status` (inbox: FRESH?)"),
-        Step(8, "Addon resolves the remote character by exact name", hint="the other player must be loaded near you (same map area, within ~86 yd); `/ev diag name <Player>` tests one name by hand"),
+                                                                                     "if only the first appears, run `/ev status` in game (inbox: FRESH?)"),
+        Step(8, "Addon resolves the remote character by exact name", hint="the other player must be loaded near you (same map area, within ~86 yd)"),
         Step(9, "Addon reports the real distance through the outbound file", hint="look for `outbound: ... results` in the addon lines"),
         Step(10, "Desktop reads that distance", hint="`outbound_read` results and `distance` lines in the client log; if the addon reports it but the desktop does not, the outbound file path or --character is wrong"),
         Step(11, "Both clients independently report each other nearby", hint="hub `proximity frm=A peers=B:..` AND `frm=B peers=A:..`; one-sided means one game does not see the other"),

@@ -5,7 +5,7 @@
 --   OVI1 <seq> <unix-ts> <crc> <character>
 --   C radius=40 interval=0.5 report=60 checks=80       configuration (all optional)
 --   R Alice,Bob,Carol                                  roster: names to look up (may repeat)
---   T free text                                        debug message, shown by /ev diag inbox
+--   T free text                                        free text, not used by the game
 --
 --   seq        changes with every write, wraps; the addon treats a *change* as news
 --   crc        CRC-16/CCITT-FALSE of everything after the first newline (carriage returns ignored),
@@ -136,17 +136,10 @@ function Inbox.Poll(now)
 	st.reads = st.reads + 1
 	local text = Inbox.ReadFile()
 	if text == nil or text == "" then
-		if Inbox.present or not Inbox.saidAbsent then
-			local who = OV.FileSafeName and OV.FileSafeName()
-			OV.Trace("inbound: " .. (Inbox.present and "the roster file disappeared" or "no roster file yet") ..
-				" (looking in CustomData for " .. (who and ("eqvoice-in-" .. who .. ".txt or ") or "") .. "eqvoice-in.txt)")
-			Inbox.saidAbsent = true
-		end
 		Inbox.present = false
 		return false
 	end
 	Inbox.present = true
-	Inbox.saidAbsent = false
 	if text == Inbox.lastText then return false end
 	Inbox.lastText = text
 	-- heartbeat: only the header moved
@@ -166,8 +159,6 @@ function Inbox.Poll(now)
 	if not t then
 		st.bad = st.bad + 1
 		Inbox.lastReason = why
-		OV.Trace("inbound: " .. tostring(Inbox.source) .. " is not a valid roster file (" .. tostring(why) .. "), " ..
-			string.len(text) .. " bytes, starts: " .. string.sub(text, 1, 40))
 		return false
 	end
 	if t.seq == Inbox.seq then return false end

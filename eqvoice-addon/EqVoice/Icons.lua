@@ -168,11 +168,10 @@ function Icons.New(parent, size, clickable)
 		ic.tex:SetHeight(size)
 		ic.tex:SetPoint("LEFT", b, "LEFT", 0, 0)
 		b:SetScript("OnClick", function()
-			local ok, err = pcall(function()
+			pcall(function()
 				if not OV.Panel then return end
 				if ic.who and ic.who ~= OV.character and OV.Panel.OpenPlayer then OV.Panel.OpenPlayer(ic.who) else OV.Panel.Toggle() end
 			end)
-			if not ok then OV.Trace("icon click error: " .. tostring(err)) end
 		end)
 		b:Hide()
 	else
@@ -281,7 +280,6 @@ local function fail(group, err)
 	Icons.errors[group] = (Icons.errors[group] or 0) + 1
 	if Icons.error ~= tostring(err) then
 		Icons.error = tostring(err)
-		OV.Trace("icons error (" .. group .. "): " .. tostring(err))
 	end
 end
 

@@ -171,7 +171,7 @@ Something wrong?  In the EqVoice window, scroll down to Diagnostics: "Check my c
 "Save report" puts a zip of logs on your Desktop to send to whoever is helping you.
 
 You need the OctoWoW game client you normally play with: it must start with nampower.dll and ClassicAPI.dll loaded (they are
-listed in dlls.txt in the game folder). If typing  /ev diag api  in the game says "file api: nil" or "UNAVAILABLE (needs
+listed in dlls.txt in the game folder). If typing  /ev status  in the game says "no file API" or "UNAVAILABLE (needs
 ClassicAPI)", your game was started without them, and EqVoice cannot work until it is started the way the OctoWoW launcher does.
 To remove EqVoice: delete this folder and <your game folder>\\Interface\\AddOns\\EqVoice.
 """

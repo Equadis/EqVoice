@@ -62,10 +62,6 @@ do
 	eq(OV.Hash4("Elwynn Forest"), OV.Hash4("Elwynn Forest"), "hash deterministic")
 	check(OV.Hash4("a") ~= OV.Hash4("b"), "hash differs")
 	eq(string.len(OV.Hash4("")), 4, "hash width")
-	-- log ring
-	for i = 1, 200 do OV.Log("line " .. i) end
-	local lines, k = OV.LogTail(5)
-	eq(k, 5, "log tail count"); check(string.find(lines[5], "line 200", 1, true), "log tail newest last")
 end
 
 -- ===================================================================== Proto
@@ -715,12 +711,11 @@ do
 	Stub.fs["eqvoice-in.txt"] = inboxText(OV, 13, "Me", { "Carol" }, "report=40")
 	Stub.Advance(2)
 	eq(table.getn(OV.Frame.Decode(OV.lastBytes).results), 0, "Carol at 55 yd is outside a 40 yd report radius")
-	-- test message from the client is logged
+	-- a free-text line from the client is accepted and changes nothing
 	local body = "R Carol\nT ping from client\n"
 	Stub.fs["eqvoice-in.txt"] = string.format("OVI1 14 1 %04X Me\n", OV.Frame.CRC16(body)) .. body
 	Stub.Advance(2)
-	local lines = OV.LogTail(8)
-	check(string.find(table.concat(lines, "\n"), "ping from client", 1, true), "the client's test message reaches the log")
+	eq(OV.Inbox.test, "ping from client", "the client's free-text line is parsed")
 	-- logout
 	Stub.FireEvent("PLAYER_LOGOUT")
 	st = OV.Frame.Decode(OV.lastBytes)
@@ -759,126 +754,34 @@ do
 	eq(optical.results[1].name, "Crowd01", "nearest first"); eq(math.floor(optical.flags / 128) % 2, 1, "and says it was truncated")
 end
 
-sec("diagnostics")
+sec("slash commands")
 do
-	local OV = Stub.Login({ inGuild = true, db = { transport = "AUTO" } })
-	-- SAY with loopback
-	Stub.loopback = { SAY = true }
-	OV.Slash("diag say")
-	Stub.Advance(8)
-	check(OV.db.diag.say ~= nil and OV.db.diag.say.ok, "SAY loopback recorded as ok")
-	check(string.find(OV.db.diag.say.result, "LOOPBACK 3/3", 1, true), "all three probes echoed: " .. tostring(OV.db.diag.say.result))
-	-- AUTO now picks SAY
-	local ch = OV.Comm.CurrentChannels()
-	eq(ch[1], "SAY", "AUTO switches to SAY after a proven loopback")
-	-- YELL rejected by the client
-	Stub.rejectTypes = { YELL = true }
-	OV.Slash("diag yell")
-	Stub.Advance(8)
-	check(not OV.db.diag.yell.ok and string.find(OV.db.diag.yell.result, "ERROR", 1, true), "client refusing YELL recorded as ERROR")
-	-- sent but not echoed
-	Stub.rejectTypes, Stub.loopback = {}, {}
-	OV.Slash("diag party")
-	Stub.Advance(8)
-	check(not OV.db.diag.party.ok and string.find(OV.db.diag.party.result, "NO ECHO", 1, true), "no echo recorded")
-	-- diag traffic uses its own prefix
-	local diagSent, hbSent = 0, 0
-	for i = 1, table.getn(Stub.sent) do
-		if Stub.sent[i].prefix == "OVD" then diagSent = diagSent + 1 end
-	end
-	check(diagSent >= 6, "diagnostics use the OVD prefix")
-	-- api listing does not raise
-	OV.Slash("diag api")
-	check(OV.db.diag.api ~= nil and string.find(OV.db.diag.api.result, "SendAddonMessage", 1, true), "api probe lists SendAddonMessage")
-	-- demo bridge frame
-	OV.Slash("diag bridge 20")
-	Stub.Advance(2)
-	local st = OV.Frame.Decode(OV.lastBytes)
-	eq(st.character, "Testchar", "demo frame character"); eq(st.results[2].name, "Bravo", "demo frame results")
-	eq(st.results[2].dist, 31.5, "demo distance")
-	Stub.Advance(25)
-	st = OV.Frame.Decode(OV.lastBytes)
-	eq(st.character, "Me", "demo frame ends on its own")
-	-- rate test refuses to run without 'go'
-	local n0 = table.getn(Stub.sent)
-	OV.Slash("diag rate say 5 5")
-	Stub.Advance(2)
-	local diagAfter = 0
-	for i = n0 + 1, table.getn(Stub.sent) do if Stub.sent[i].prefix == "OVD" then diagAfter = diagAfter + 1 end end
-	eq(diagAfter, 0, "rate test needs an explicit 'go'")
-	Stub.loopback = { SAY = true }
-	OV.Slash("diag rate say 2 5 go")
-	Stub.Advance(12)
-	check(OV.db.diag.rate_say ~= nil and string.find(OV.db.diag.rate_say.result, "sent 10", 1, true), "rate test sent 10 messages: " .. tostring(OV.db.diag.rate_say and OV.db.diag.rate_say.result))
-	-- file test
-	Stub.fileApi = nil
-	OV.Slash("diag file")
-	check(OV.db.diag.file ~= nil and not OV.db.diag.file.ok, "file test reports no api")
-	-- beacon + listener
-	OV.Slash("diag beacon say")
-	Stub.loopback = {}
-	Stub.Advance(3)
-	local beacons = 0
-	for i = 1, table.getn(Stub.sent) do
-		if Stub.sent[i].prefix == "OVD" and string.find(Stub.sent[i].text, "^R:") then beacons = beacons + 1 end
-	end
-	check(beacons >= 2, "beacon sends numbered messages")
-	OV.Slash("diag beacon off")
-	-- report does not raise
-	OV.Slash("diag report")
-	OV.Slash("status"); OV.Slash("nearby"); OV.Slash("log 5"); OV.Slash("help"); OV.Slash("radius 500"); OV.Slash("debug on"); OV.Slash("debug off"); OV.Slash("reset")
+	local OV = Stub.Login({ inGuild = true })
+	OV.Slash("status"); OV.Slash("nearby"); OV.Slash("help"); OV.Slash("radius 500"); OV.Slash("reset")
 	eq(OV.db.radius, 500, "radius saved")
 end
 
-sec("diagnostics: every chat type")
+sec("production: no debug, test or logging features")
 do
-	local OV = Stub.Login({ inGuild = true, db = { transport = "AUTO" } })
-	-- what the real client did on 2026-10-15: SAY and YELL refused, GUILD fine
-	Stub.rejectTypes = { SAY = true, YELL = true }
-	Stub.loopback = { GUILD = true, CHANNEL = true }
-	OV.Slash("diag all")
-	Stub.Advance(14)
-	local d = OV.db.diag
-	check(d.say and not d.say.ok and string.find(d.say.result, "ERROR", 1, true) and string.find(d.say.result, "Unknown addon chat type", 1, true), "SAY refused by the client is reported as ERROR with the client's words")
-	check(d.yell and string.find(d.yell.result, "ERROR", 1, true), "YELL too")
-	check(d.officer and string.find(d.officer.result, "NO ECHO", 1, true) and string.find(d.officer.result, "accepted", 1, true), "an accepted type with no echo says so")
-	check(d.battleground and string.find(d.battleground.result, "accepted", 1, true), "BATTLEGROUND probe ran")
-	check(d.whisper and string.find(d.whisper.result, "accepted", 1, true), "WHISPER probe ran")
-	check(d.channel and d.channel.ok and string.find(d.channel.result, "LOOPBACK 3/3", 1, true), "CHANNEL joined a throwaway channel and looped back: " .. tostring(d.channel and d.channel.result))
-	local sawChannelTarget, sawWhisperTarget = false, false
-	for i = 1, table.getn(Stub.sent) do
-		local m = Stub.sent[i]
-		if m.chan == "CHANNEL" and m.target == 5 then sawChannelTarget = true end
-		if m.chan == "WHISPER" and m.target == "Me" then sawWhisperTarget = true end
+	local units = { ["0xB"] = { name = "Bob", player = true, dist = 18.4 } }
+	local OV = Stub.Login({ classic = true, fileApi = "WriteCustomFile", units = units })
+	Stub.fs["eqvoice-in.txt"] = inboxText(OV, 5, "Me", { "Bob" })
+	Stub.Advance(4)
+	eq(SlashCmdList["EQVOICE"] ~= nil and SLASH_EQVOICE2 ~= "/eqvdiag", true, "no /eqvdiag")
+	eq(OV.Diag, nil, "no diagnostics module"); eq(OV.Calibrate, nil, "no /say calibration module")
+	eq(OV.Trace, nil, "no trace"); eq(OV.Log, nil, "no log"); eq(OV.SaveLog, nil, "no saved log")
+	Stub.chat = {}
+	OV.Slash("help")
+	local help = table.concat(Stub.chat, "\n")
+	for _, cmd in ipairs({ "diag", "say with", "/ev log", "trace", "debug" }) do
+		check(not string.find(help, cmd, 1, true), "help does not offer " .. cmd)
 	end
-	check(sawChannelTarget, "channel probes go to the joined channel's number")
-	check(sawWhisperTarget, "whisper probes are addressed to yourself")
-	eq(Stub.channels.ovdiag, nil, "the throwaway channel is left afterwards")
-	eq(OV.Comm.CurrentChannels()[1], "GUILD", "a refused SAY leaves AUTO on group channels")
-
-	-- the channel cannot be joined
-	local OV2 = Stub.Login({ inGuild = true, noJoin = true })
-	Stub.loopback = { CHANNEL = true }
-	OV2.Slash("diag channel")
-	Stub.Advance(8)
-	check(OV2.db.diag.channel and string.find(OV2.db.diag.channel.result, "NO CHANNEL", 1, true), "a channel that never joins is reported, not hung")
-
-	-- no channel API at all
-	local OV3 = Stub.Login({})
-	_G.JoinChannelByName = nil
-	OV3.Slash("diag channel")
-	check(OV3.db.diag.channel and string.find(OV3.db.diag.channel.result, "NO CHANNEL API", 1, true), "missing channel API is reported")
-
-	-- beacons and rate tests refuse chat types that need a target
-	local OV4 = Stub.Login({ inGuild = true })
-	OV4.Slash("diag beacon whisper")
-	OV4.Slash("diag rate channel 1 5 go")
-	Stub.Advance(3)
-	local diagMsgs = 0
-	for i = 1, table.getn(Stub.sent) do
-		if Stub.sent[i].prefix == "OVD" then diagMsgs = diagMsgs + 1 end
-	end
-	eq(diagMsgs, 0, "beacon/rate on WHISPER or CHANNEL are refused")
+	OV.Slash("diag api"); OV.Slash("say start"); OV.Slash("log 5"); OV.Slash("trace on"); OV.Slash("debug on")
+	Stub.Advance(4)
+	eq(table.getn(Stub.said), 0, "nothing is ever said")
+	check(not string.find(Stub.fs["eqvoice.txt"] or "", "OVT ", 1, true), "the bridge file carries the frame only")
+	Stub.FireEvent("PLAYER_LOGOUT")
+	eq(OV.db.log, nil, "no log in the saved variables"); eq(OV.db.lastStats, nil, "no stats either")
 end
 
 sec("scan: who is near me")
@@ -949,87 +852,15 @@ do
 	eq(zm, "none", "no source"); eq(zn, 0, "no players")
 	check(OV4.Scan.Lookup("Alice") == nil, "lookup without UnitTokenFromName reports a reason")
 
-	-- the diagnostic commands
-	local OV5 = Stub.Login({ classic = true, units = units, plates = plates, inGuild = true })
-	OV5.Slash("diag nearby")
-	local d5 = OV5.db.diag.nearby
-	check(d5 and d5.ok and string.find(d5.result, "method=classicapi", 1, true) and string.find(d5.result, "players=4", 1, true), "diag nearby records method and count: " .. tostring(d5 and d5.result))
-	check(string.find(d5.result, "Alice 13.2 yd", 1, true), "and the distances")
-	local joined = table.concat(Stub.chat, "\n")
-	check(string.find(joined, "UnitPosition(player) returns 4 values", 1, true), "reports the UnitPosition shape")
-	check(string.find(joined, "method: classicapi", 1, true), "reports which sources exist")
-	OV5.Slash("diag name Alice")
-	check(OV5.db.diag.name and OV5.db.diag.name.ok and string.find(OV5.db.diag.name.result, "13.2 yd", 1, true), "diag name measures a player by name")
-	OV5.Slash("diag name Nobody")
-	check(OV5.db.diag.name and not OV5.db.diag.name.ok, "an unknown name is a recorded miss")
-	OV5.Slash("diag name")
-	Stub.chat = {}
-	OV5.Slash("diag nearby watch")
-	Stub.Advance(5)
-	local watched = table.concat(Stub.chat, "\n")
-	check(string.find(watched, "nearby [classicapi]", 1, true) and string.find(watched, "Alice 13.2", 1, true), "watch mode prints the list every couple of seconds")
-	OV5.Slash("diag nearby watch")
-	Stub.chat = {}
-	Stub.Advance(5)
-	eq(table.getn(Stub.chat), 0, "and stops when toggled off")
 end
 
-sec("scan: finding out why nobody is found")
+sec("scan: units that are not players")
 do
-	-- GUID tokens that UnitIsPlayer does not recognise: plates exist, players are not found
 	local units = { ["0xA1"] = { name = "Alice", player = false, dist = 10 }, ["0xA2"] = { name = "Bob", player = false, dist = 12 } }
 	local OV = Stub.Login({ classic = true, units = units, plates = { "0xA1", "0xA2" }, inGuild = true })
-	local list, n = OV.Scan.Players()
+	local _, n = OV.Scan.Players()
 	eq(n, 0, "no players when UnitIsPlayer says no")
 	eq(OV.Scan.stats.guids, 2, "stage count: two units seen"); eq(OV.Scan.stats.notPlayer, 2, "both rejected as not players")
-	local lines, ln = OV.Scan.Probe()
-	local joined = table.concat(lines, "\n")
-	check(string.find(joined, "GetNamePlateGUIDs: 2 units", 1, true), "probe reports how many GUIDs the nameplate call returned")
-	check(string.find(joined, "0xA1 name=Alice isPlayer=nil", 1, true), "probe shows the raw answers for a sample unit: " .. joined)
-	check(string.find(joined, "WorldFrame children", 1, true), "probe also reports the WorldFrame frames")
-	OV.Slash("diag nearby")
-	local chat = table.concat(Stub.chat, "\n")
-	check(string.find(chat, "stages: 2 units seen -> 0 players", 1, true), "diag nearby prints the stage counts")
-	check(string.find(chat, "raw look at every source", 1, true), "and the raw probe when it finds nobody")
-
-	-- the nameplate call itself fails
-	Stub.nameplateError = "kaboom"
-	local l2, n2 = OV.Scan.Probe()
-	check(string.find(table.concat(l2, "\n"), "raised: ", 1, true), "a raising GetNamePlateGUIDs is reported, not hidden")
-	Stub.nameplateError = nil
-
-	-- probe on a client with none of the APIs
-	local OV3 = Stub.Login({})
-	_G.WorldFrame = nil
-	local l3 = OV3.Scan.Probe()
-	check(string.find(table.concat(l3, "\n"), "not available", 1, true), "probe on a bare client says what is missing")
-end
-
-sec("diagnostics: inbox and probe children")
-do
-	local OV = Stub.Login({ fileApi = "WriteCustomFile" })
-	OV.Slash("diag inbox")
-	check(OV.db.diag.inbox and not OV.db.diag.inbox.ok and string.find(OV.db.diag.inbox.result, "no file read", 1, true), "an empty inbox is a recorded miss with instructions")
-	Stub.fs["eqvoice-in.txt"] = "OVI1 hello from the client"
-	OV.Slash("diag inbox")
-	check(OV.db.diag.inbox.ok and string.find(OV.db.diag.inbox.result, "CustomData", 1, true) and string.find(OV.db.diag.inbox.result, "OVI1 hello", 1, true), "a file written outside the game is read through the mod API")
-	check(string.find(OV.db.diag.inbox.result, "not a roster file", 1, true), "and the plain test text is called what it is, without alarm")
-	Stub.fs["eqvoice-in.txt"] = inboxText(OV, 3, "Me", { "Bob" })
-	OV.Slash("diag inbox")
-	check(string.find(OV.db.diag.inbox.result, "VALID roster file: seq 3, for Me, 1 name(s)", 1, true), "a real roster file is recognised: " .. OV.db.diag.inbox.result)
-	Stub.fs["eqvoice-in.txt"] = inboxText(OV, 4, "Someone", { "Bob" })
-	OV.Slash("diag inbox")
-	check(string.find(OV.db.diag.inbox.result, "would be ignored", 1, true), "and one for another character is flagged")
-	local OV2 = Stub.Login({})
-	OV2.Slash("diag inbox")
-	check(not OV2.db.diag.inbox.ok, "no file API: a miss, not an error")
-
-	-- the probe lists what the WorldFrame GUID children are
-	local units = { ["0xA1"] = { name = "Alice", player = true, dist = 10 } }
-	local OV3 = Stub.Login({ superwow = true, units = units, plateFrames = { { name = "Alice", guid = "0xA1" } } })
-	local lines = OV3.Scan.Probe()
-	local joined = table.concat(lines, "\n")
-	check(string.find(joined, "child 1 0xA1 name=Alice isPlayer=1", 1, true), "probe describes each GUID child: " .. joined)
 end
 
 sec("group harness: logout")
@@ -1039,24 +870,9 @@ do
 	Stub.sent = {}
 	Stub.FireEvent("PLAYER_LOGOUT")
 	check(sentOn("GUILD", "OV1") >= 1, "goodbye on logout")
-	check(OV.db.log ~= nil and table.getn(OV.db.log) > 0, "log saved for SavedVariables")
-	check(OV.db.lastStats ~= nil and OV.db.lastStats.frames > 0, "stats saved")
 	local OV2 = Stub.Login({ inGuild = true })
 	Stub.Advance(10)
 	eq(table.getn(Stub.sent), 0, "the group harness is silent by default")
-end
-
-sec("lookup cost benchmark")
-do
-	local OV = Stub.Login({ classic = true })
-	OV.Slash("diag lookupcost 50")
-	Stub.Advance(7)
-	check(OV.db.diag.lookupcost ~= nil and OV.db.diag.lookupcost.ok, "benchmark ran and recorded: " .. tostring(OV.db.diag.lookupcost and OV.db.diag.lookupcost.result))
-	check(string.find(OV.db.diag.lookupcost.result, "50 lookups/frame", 1, true), "result names the load")
-	local OV2 = Stub.Login({})
-	OV2.Slash("diag lookupcost")
-	Stub.Advance(1)
-	eq(OV2.db.diag.lookupcost, nil, "no benchmark without the API")
 end
 
 sec("silent by default: a player sees nothing from EqVoice in the chat")
@@ -1074,87 +890,6 @@ do
 	local OV2 = Stub.Login({ classic = true, fileApi = "WriteCustomFile", units = units, db = OV.db })
 	Stub.Advance(6)
 	eq(table.getn(Stub.chat), 0, "nothing was printed: " .. table.concat(Stub.chat, " | "))
-	check(OV2.db.chatTrace == nil, "the chat narration is off unless a developer turns it on")
-	-- the narration itself is not lost: the bridge file still carries it for the desktop client's log
-	check(string.find(Stub.fs["eqvoice.txt"] or "", "OVT ", 1, true) ~= nil, "the bridge file still carries the narration (OVT lines)")
-	-- an old saved setting that said trace = true (the first test builds printed everything) no longer prints
-	Stub.chat = {}
-	local OV3 = Stub.Login({ classic = true, fileApi = "WriteCustomFile", units = units, db = { trace = true } })
-	Stub.Advance(4)
-	eq(table.getn(Stub.chat), 0, "a saved 'trace = true' from an older build does not turn the chat back on")
-	-- a developer can ask for it, and ask for it to stop
-	SlashCmdList["EQVOICE"]("trace on")
-	OV3.Trace("a probe line")
-	local said = table.concat(Stub.chat, " | ")
-	check(string.find(said, "trace on", 1, true) and string.find(said, "a probe line", 1, true), "/ev trace on narrates in the chat: " .. said)
-	SlashCmdList["EQVOICE"]("trace off")
-	Stub.chat = {}
-	Stub.Advance(4)
-	eq(table.getn(Stub.chat), 0, "/ev trace off stops it")
-end
-
-sec("trace: every boundary is narrated, in chat and in the bridge file (when a developer asks for it)")
-do
-	local units = { ["0xB"] = { name = "Bob", player = true, dist = 18.4 } }
-	local OV = Stub.Login({ classic = true, fileApi = "WriteCustomFile", units = units, db = { chatTrace = true } })
-	local function chatHas(s) return string.find(table.concat(Stub.chat, "\n"), s, 1, true) ~= nil end
-	check(chatHas("identity: Me on Testrealm"), "identity is narrated at login")
-	check(chatHas("eqvoice-Me.txt / eqvoice-in-Me.txt"), "and names the per-character files")
-	Stub.chat = {}
-	Stub.Advance(2)
-	check(chatHas("inbound: no roster file yet"), "no roster file: said once, with where it looked")
-	local n = 0
-	for _ in string.gmatch(table.concat(Stub.chat, "\n"), "no roster file yet") do n = n + 1 end
-	eq(n, 1, "only once, not every poll")
-	Stub.chat = {}
-	Stub.fs["eqvoice-in.txt"] = inboxText(OV, 5, "Me", { "Bob", "Carol" })
-	Stub.Advance(2)
-	check(chatHas("inbound: read CustomData\\eqvoice-in.txt seq 5 for Me: roster is now 2 name(s): Bob,Carol"), "inbound roster read is narrated: " .. table.concat(Stub.chat, " | "))
-	check(chatHas("lookup Bob: FOUND by exact name, 18.4 yd"), "a successful exact-name lookup is narrated with the distance")
-	check(chatHas("lookup Carol: not available (no such player loaded near you)"), "a failed lookup says why")
-	check(chatHas("outbound: frame #"), "the outbound frame is narrated")
-	check(chatHas("Bob 18.4 yd"), "with the results in it")
-	-- changes only: standing still adds nothing, walking 5 yd adds one line
-	Stub.chat = {}
-	Stub.Advance(2)
-	local quiet = table.getn(Stub.chat)
-	units["0xB"].dist = 25
-	Stub.Advance(3)
-	check(chatHas("lookup Bob: 25.0 yd"), "a new distance is narrated once it has moved")
-	check(table.getn(Stub.chat) > quiet, "and the outbound change too")
-	units["0xB"] = nil
-	Stub.Advance(3)
-	check(chatHas("lookup Bob: not available"), "losing a player is narrated")
-	-- the same lines go to the bridge file, numbered, after the frame line
-	local content = Stub.fs["eqvoice.txt"]
-	check(string.sub(content, 1, 5) == "OVB2 ", "the file still starts with the frame")
-	local lines = {}
-	for line in string.gmatch(content, "[^\n]+") do lines[table.getn(lines) + 1] = line end
-	check(table.getn(lines) >= 3, "trace lines follow the frame (" .. table.getn(lines) .. " lines)")
-	local last = 0
-	for i = 2, table.getn(lines) do
-		local seq, wall, text = string.match(lines[i], "^OVT (%d+) (%d+) (.+)$")
-		check(seq ~= nil, "trace line format: " .. lines[i])
-		check(tonumber(seq) > last, "sequence numbers rise"); last = tonumber(seq)
-		check(tonumber(wall) >= 1700000000, "wall clock stamp")
-	end
-	check(table.getn(lines) - 1 <= 16, "at most 16 trace lines travel with each frame")
-	-- more than 16 lines: only the newest travel
-	for i = 1, 40 do OV.Trace("filler " .. i) end
-	local text = OV.TraceText()
-	local count = 0
-	for _ in string.gmatch(text, "[^\n]+") do count = count + 1 end
-	eq(count, 16, "the ring keeps the newest 16"); check(string.find(text, "filler 40", 1, true) and not string.find(text, "filler 20", 1, true), "newest, not oldest")
-	-- trace off: silent in chat, still in the file
-	OV.Slash("trace off")
-	Stub.chat = {}
-	OV.Trace("quiet line")
-	eq(table.getn(Stub.chat), 0, "trace off prints nothing")
-	check(string.find(OV.TraceText(), "quiet line", 1, true), "but the bridge file still carries it")
-	OV.Slash("trace on")
-	-- control characters cannot break the line format
-	OV.Trace("a\nb\r\nc")
-	check(not string.find(OV.TraceText(), "OVT %d+ %d+ a\nb"), "newlines in a message are flattened")
 end
 
 sec("per-character files: two game instances in one folder")
@@ -1189,92 +924,6 @@ do
 	check(OV3.Bridge.stats.charWrites ~= nil and OV3.Bridge.stats.charWrites >= 1, "per-character writes are counted")
 end
 
--- ============================================================ /say calibration
-sec("say calibration")
-do
-	local units = { u1 = { name = "Bobby", player = true, dist = 30 } }
-	local OV = Stub.Login({ classic = true, units = units })
-	Stub.Advance(5)
-	eq(table.getn(Stub.said), 0, "silent unless asked")
-	OV.Slash("say start")
-	check(string.find(Stub.chat[table.getn(Stub.chat)] or "", "choose the other character", 1, true), "needs a partner first")
-	eq(OV.Calibrate.on, false, "and stays off")
-	OV.Slash("say with Bobby")
-	OV.Slash("say start")
-	eq(OV.Calibrate.on, true, "on with a partner")
-	Stub.Advance(10)
-	local n = table.getn(Stub.said)
-	check(n >= 4 and n <= 6, "about one /say per interval, got " .. n)
-	eq(Stub.said[1].chan, "SAY", "spoken in /say")
-	eq(Stub.said[1].text, "ovcal 1 2000", "numbered, with its interval")
-	eq(Stub.said[2].text, "ovcal 2 2000", "in order")
-	local tr = OV.TraceText()
-	check(string.find(tr, "saycal sent 1 to Bobby at 30.0 yd", 1, true), "the send is narrated with the exact distance")
-
-	-- the partner's lines arrive
-	units.u1.dist = 22
-	Stub.Advance(1)
-	Stub.FireEvent("CHAT_MSG_SAY", "ovcal 1 2000", "Bobby", "Common")
-	check(string.find(OV.TraceText(), "saycal heard 1 from Bobby at 22.0 yd", 1, true), "a heard line, with the distance at that moment")
-	Stub.FireEvent("CHAT_MSG_SAY", "ovcal 2 2000", "Stranger", "Common")
-	eq(OV.Calibrate.stats.heard, 1, "only the chosen partner counts")
-	-- a gap in the numbers is a message that did not arrive; its distance comes from the samples around its due time
-	units.u1.dist = 30
-	Stub.Advance(2)
-	units.u1.dist = 38
-	Stub.Advance(2)
-	units.u1.dist = 44
-	Stub.Advance(2)
-	Stub.FireEvent("CHAT_MSG_SAY", "ovcal 4 2000", "Bobby", "Common")
-	eq(OV.Calibrate.stats.missed, 2, "numbers 2 and 3 never arrived")
-	local m2, m3 = OV.Calibrate.missLog[1], OV.Calibrate.missLog[2]
-	check(m2 and m3 and m2.seq == 2 and m3.seq == 3 and m2.dist and m3.dist and m2.dist < m3.dist, "and they were further and further away")
-	check(m2.dist >= 29.9 and m3.dist <= 44.1, "inside the walked range")
-	check(string.find(OV.TraceText(), "saycal skipped 3 from Bobby at ", 1, true), "skips are narrated")
-	-- the other faction's /say is garbled: it was delivered, but its number is lost
-	Stub.FireEvent("CHAT_MSG_SAY", "Lok tar ogar", "Bobby", "Orcish")
-	eq(OV.Calibrate.stats.garbled, 1, "heard without a number")
-	check(string.find(OV.TraceText(), "saycal heard ? from Bobby", 1, true), "and said so")
-	-- buckets and the saved copy
-	local b, starts = OV.Calibrate.Buckets()
-	check(table.getn(starts) >= 2 and b[starts[1]].heard + b[starts[1]].missed > 0, "bucketed by 5 yards")
-	OV.Slash("say stop")
-	eq(OV.Calibrate.on, false, "stop")
-	check(OV.db.saycal and string.find(OV.db.saycal.heard, "1:22.0", 1, true) and string.find(OV.db.saycal.skipped, "2:", 1, true),
-		"kept in the saved variables")
-	local said = table.getn(Stub.said)
-	Stub.Advance(6)
-	eq(table.getn(Stub.said), said, "and silent again afterwards")
-	-- it must stay out of the public chat trace: no chat spam while it runs (the lines travel in the bridge file)
-	local loud = 0
-	for i = 1, table.getn(Stub.chat) do
-		if string.find(Stub.chat[i], "saycal", 1, true) then loud = loud + 1 end
-	end
-	eq(loud, 0, "saycal lines are not printed to chat")
-end
-do
-	local OV = Stub.Login({ classic = true, units = { u1 = { name = "Bobby", player = true, dist = 10 } } })
-	Stub.sayError = "Interface action failed"
-	OV.Slash("say with Bobby")
-	OV.Slash("say start 6")
-	Stub.Advance(3)
-	check(OV.Calibrate.stats.failed >= 1 and string.find(OV.TraceText(), "saycal send FAILED", 1, true), "a refused /say is reported, not hidden")
-	Stub.sayError = nil
-	Stub.Advance(5)
-	eq(OV.Calibrate.on, false, "start 6 stops itself after six seconds")
-	local OV2 = Stub.Login({ units = {} })          -- no ClassicAPI
-	OV2.Slash("say with Bobby")
-	OV2.Slash("say start")
-	eq(OV2.Calibrate.on, false, "without the name lookup it refuses (nothing to measure with)")
-	OV2.Slash("say interval 2.5")
-	eq(OV2.Calibrate.interval, 2.5, "interval is configurable")
-	OV2.Slash("say interval 99")
-	eq(OV2.Calibrate.interval, 2.5, "within limits")
-	OV2.Slash("say interval 1")
-	eq(OV2.Calibrate.interval, 2.5, "and never faster than 2 s: a 1 s pass lost eight lines in a row to what looks like the server's chat flood limit")
-end
-
--- ====================================================== scheduling at scale
 sec("lookup scheduling at scale")
 do
 	local function roster(n)
@@ -1374,62 +1023,6 @@ do
 	check(OV.Lookup.stats.lastChecked <= 167 + 5, "a scan stays inside its budget: " .. OV.Lookup.stats.lastChecked)
 end
 
-sec("say calibration: watching it live")
-do
-	local units = { u1 = { name = "Bobby", player = true, dist = 31.5 } }
-	local OV = Stub.Login({ classic = true, units = units, db = { chatTrace = true } })
-	OV.Slash("say with Bobby")
-	OV.Slash("say show")
-	eq(OV.Calibrate.show, true, "show is on")
-	OV.Slash("say start")
-	Stub.Advance(4)
-	local chat = table.concat(Stub.chat, "\n")
-	check(string.find(chat, "saycal sent 1 to Bobby at 31.5 yd", 1, true), "each line is printed with its distance: " .. string.sub(chat, -200))
-	Stub.FireEvent("CHAT_MSG_SAY", "ovcal 1 2000", "Bobby", "Common")
-	check(string.find(table.concat(Stub.chat, "\n"), "saycal heard 1 from Bobby at 31.5 yd", 1, true), "and what is heard")
-	OV.Slash("say show")
-	eq(OV.Calibrate.show, false, "show toggles off")
-	local before = table.getn(Stub.chat)
-	Stub.Advance(4)
-	local loud = 0
-	for i = before + 1, table.getn(Stub.chat) do
-		if string.find(Stub.chat[i], "saycal", 1, true) then loud = loud + 1 end
-	end
-	eq(loud, 0, "quiet again")
-	OV.Slash("say stop")
-end
-
-sec("say calibration: a character that cannot speak only listens")
-do
-	local units = { u1 = { name = "Bobby", player = true, dist = 20 } }
-	local OV = Stub.Login({ classic = true, units = units })
-	OV.Slash("say with Bobby")
-	OV.Slash("say listen 30")
-	eq(OV.Calibrate.on, true, "listening is on")
-	eq(OV.Calibrate.listenOnly, true, "and says nothing")
-	Stub.Advance(1)
-	check(string.find(OV.TraceText(), "saycal start with Bobby, listening only", 1, true), "the start line says so (the PC-side analyzer reads it)")
-	Stub.Advance(10)
-	eq(table.getn(Stub.said), 0, "it never spoke, not once")
-	units.u1.dist = 26
-	Stub.FireEvent("CHAT_MSG_SAY", "ovcal 1 2000", "Bobby", "Common")
-	units.u1.dist = 34
-	Stub.Advance(4)
-	Stub.FireEvent("CHAT_MSG_SAY", "ovcal 3 2000", "Bobby", "Common")
-	eq(OV.Calibrate.stats.heard, 2, "it still hears the partner")
-	eq(OV.Calibrate.stats.missed, 1, "and a gap in the numbers is still a miss")
-	check(OV.Calibrate.missLog[1] and OV.Calibrate.missLog[1].seq == 2 and OV.Calibrate.missLog[1].dist ~= nil, "with its distance")
-	OV.Slash("say report")
-	check(string.find(table.concat(Stub.chat, "\n"), "(listening only)", 1, true), "the report says it was listening only")
-	Stub.Advance(30)
-	eq(OV.Calibrate.on, false, "listen 30 stops itself")
-	eq(table.getn(Stub.said), 0, "still silent")
-	OV.Slash("say start")
-	eq(OV.Calibrate.listenOnly, false, "a later start speaks again")
-	Stub.Advance(3)
-	check(table.getn(Stub.said) >= 1, "and it does")
-end
-
 sec("inbound heartbeat is cheap")
 do
 	local units = {}
@@ -1485,30 +1078,6 @@ do
 	check(OV.Inbox.stats.bad >= 1, "a torn file is counted as bad")
 	check(OV.Inbox.seq ~= 20, "and its sequence number is not taken")
 	eq(OV.Lookup.order[1], "Pl0001", "the previous roster stays")
-end
-
-sec("lookup cost at scale benchmark")
-do
-	local OV = Stub.Login({ classic = true })
-	OV.Slash("diag scale")
-	Stub.Advance(24)
-	check(OV.db.diag.scale ~= nil and OV.db.diag.scale.ok, "the scale benchmark ran and recorded")
-	local r = OV.db.diag.scale and OV.db.diag.scale.result or ""
-	for _, n in ipairs({ 50, 100, 250, 500, 1000 }) do
-		check(string.find(r, string.format("%4d names", n), 1, true), "a row for " .. n .. " names")
-	end
-	check(string.find(r, "sweep", 1, true) and string.find(r, "us per lookup", 1, true) and string.find(r, "roster file parse", 1, true),
-		"with the sweep time, the cost per lookup and the cost of parsing the file")
-	local lines = OV.Diag.ScaleReport(4.0, { 5.0, 6.0, 9.0, 14.0, 24.0 }, { 4.5, 5.0, 6.0, 9.0, 16.0 })
-	check(string.find(lines[5], "1000 names: 24.00 ms/frame (42 fps; idle 4.00 ms), 20.0 us per lookup", 1, true), "the arithmetic: " .. lines[5])
-	check(string.find(lines[5], "roster file parse 12.0 ms", 1, true) and string.find(lines[1], "roster file parse 0.5 ms", 1, true), "parse cost per size: " .. lines[5])
-	local fake = OV.Diag.FakeRosterText(1000)
-	local parsed = OV.Inbox.Parse(fake)
-	check(parsed and parsed.count == 1000, "the made-up roster is a valid roster file of 1000 names")
-	local OV2 = Stub.Login({})
-	OV2.Slash("diag scale")
-	Stub.Advance(1)
-	eq(OV2.db.diag.scale, nil, "no benchmark without the API")
 end
 
 require("panel_tests")(Stub, sec, check, eq)

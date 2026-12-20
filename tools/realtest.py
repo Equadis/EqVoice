@@ -193,7 +193,7 @@ def doctor(wow: Path) -> int:
     ins = [f.name for f in data.glob("eqvoice-in*.txt")] if data.exists() else []
     plain = data / "eqvoice-in.txt"
     if plain.exists():
-        say("      CustomData\\eqvoice-in.txt holds %r: the plain test text. `/ev diag inbox` should print it and say it is not a roster file." %
+        say("      CustomData\\eqvoice-in.txt holds %r: the plain test text. The game ignores it (it is not a roster file)." %
             plain.read_text(encoding="utf-8", errors="replace")[:40])
     fresh = character_files(wow, 3600)
     say("      per-character files seen in the last hour: %s" % (", ".join(sorted(fresh)) or "none (the new addon has not run yet)"))

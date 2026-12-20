@@ -208,7 +208,6 @@ local function install()
 		local ok, err = pcall(Dir.Update, OV.Now())
 		if not ok and Dir.error ~= tostring(err) then
 			Dir.error = tostring(err)
-			OV.Trace("direction error: " .. tostring(err))
 		end
 	end)
 	Dir.frame = f

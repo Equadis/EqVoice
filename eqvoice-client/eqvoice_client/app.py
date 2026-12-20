@@ -1104,7 +1104,7 @@ class App:
         st = view.state
         if (st is not None and not st.roster_fresh and self.inbox is not None and self.inbox.writes
                 and self._first_inbox is not None and self.clock() - self._first_inbox > 8):
-            return ("The game is not reading the roster file (%s). Try /reload in game, then /ev diag inbox." % IN_NAME)
+            return ("The game is not reading the roster file (%s). Try /reload in game, then /ev status." % IN_NAME)
         return ""
 
     @staticmethod

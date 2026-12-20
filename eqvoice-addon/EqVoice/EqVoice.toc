@@ -20,6 +20,4 @@ Control.lua
 Panel.lua
 Wizard.lua
 Icons.lua
-Diag.lua
-Calibrate.lua
 Core.lua

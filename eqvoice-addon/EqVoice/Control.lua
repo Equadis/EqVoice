@@ -87,6 +87,5 @@ function Control.Send(cmd, arg)
 	end
 	Control.lastError = nil
 	Control.stats.sent = Control.stats.sent + 1
-	OV.Trace("panel: sent " .. cmd .. " " .. arg, true)
 	return true
 end

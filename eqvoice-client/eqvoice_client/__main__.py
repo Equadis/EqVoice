@@ -37,7 +37,7 @@ def parse(argv=None):
     p.add_argument("--mute-audio", action="store_true")
     p.add_argument("--log-level", default=None)
     p.add_argument("--say-radius", type=float, default=None, metavar="YARDS",
-                   help="how far voice carries (default 40; measure your server with /ev say, tools/say_calibrate.py)")
+                   help="how far voice carries (default 40)")
     p.add_argument("--full-radius", type=float, default=None, metavar="YARDS",
                    help="a voice is at its full volume up to here (default 30)")
     p.add_argument("--netcheck", action="store_true",

@@ -113,17 +113,14 @@ end
 
 Bridge.WriteNamed = writeNamed          -- the panel's command file (Control.lua) goes out the same way
 
--- The file is the frame line, then (when there is any) the addon's trace lines:
+-- The file is the frame line:
 --   OVB2 <hex>
---   OVT <seq> <wall> <text>      (the newest few; the desktop client logs each seq once)
 -- It is written twice: eqvoice.txt for the usual one-game-per-folder setup, and eqvoice-<Character>.txt so
 -- two game instances sharing one folder can each be read by their own desktop client.
 local function writeFile(bytes)
 	local api = Bridge.FileApi()
 	if not api then return false, "no file api" end
 	local content = "OVB2 " .. OV.tohex(bytes)
-	local trace = OV.TraceText and OV.TraceText() or ""
-	if trace ~= "" then content = content .. "\n" .. trace end
 	local ok, err = writeNamed(api, Bridge.FILE_NAME, content)
 	if not ok then
 		Bridge.stats.fileErrors = Bridge.stats.fileErrors + 1

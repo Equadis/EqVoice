@@ -2,7 +2,7 @@
 --   luajit tests/scale_sample.lua 50 100 250 500 1000
 -- Prints one line per size:  <n> <parse ms> <scan ms> <frame ms> <poll of a changed file ms> <poll of a heartbeat ms>
 -- These are LuaJIT times on the stub: only the relative growth with the roster means anything. The game runs Lua 5.0, several times
--- slower, and the cost of the game-side lookups (UnitTokenFromName / UnitDistanceSquared) is measured in the game: /ev diag scale.
+-- slower, and the cost of the game-side lookups (UnitTokenFromName / UnitDistanceSquared) is not measured here.
 
 local here = (string.gsub(arg[0], "[/\\][^/\\]*$", ""))
 package.path = here .. "/?.lua;" .. package.path

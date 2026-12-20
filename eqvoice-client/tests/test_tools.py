@@ -57,15 +57,12 @@ def test_reads_what_the_addon_wrote(tmp_path):
     subprocess.run(["luajit", os.path.join(ROOT, "eqvoice-addon", "tests", "dump_savedvars.lua"), str(out)],
                    check=True, capture_output=True)
     db = savedvars.parse(out.read_text(encoding="utf-8"))["EqVoiceDB"]
-    assert db["diag"]["say"]["ok"] is True and "LOOPBACK" in db["diag"]["say"]["result"]
-    assert db["diag"]["yell"]["ok"] is False and "NO ECHO" in db["diag"]["yell"]["result"]
-    assert "SendAddonMessage" in db["diag"]["api"]["result"]
-    assert any('a line with "quotes"' in line for line in db["log"])
-    assert db["lastStats"]["sent"] >= 0
+    assert db["radius"] == 500
+    assert "log" not in db and "lastStats" not in db and "diag" not in db
     # and the CLI prints it
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "read_savedvars.py"), str(out)],
                        capture_output=True, text=True)
-    assert r.returncode == 0 and "LOOPBACK" in r.stdout and "== log ==" in r.stdout
+    assert r.returncode == 0 and "radius" in r.stdout
 
 
 def test_cli_finds_newest_file_under_a_game_folder(tmp_path):

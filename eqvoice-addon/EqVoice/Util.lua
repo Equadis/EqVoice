@@ -153,78 +153,15 @@ function OV.Hash4(s)
 	return string.format("%04X", h)
 end
 
--- ----------------------------------------------------------------- logging
--- Ring buffer kept in memory and copied into SavedVariables on logout, so a
--- problem can be read after the fact with tools/read_savedvars.py.
-
-OV.logLines = OV.logLines or {}
-OV.logCount = OV.logCount or 0
-OV.LOG_MAX  = 120
-
 function OV.Now()
 	if GetTime then return GetTime() end
 	return 0
-end
-
-function OV.Log(msg)
-	OV.logCount = OV.logCount + 1
-	OV.logLines[OV.mod(OV.logCount - 1, OV.LOG_MAX) + 1] =
-		string.format("%8.1f ", OV.Now()) .. msg
-	if OV.debugOn then OV.Print("|cff888888" .. msg .. "|r") end
-end
-
-function OV.LogTail(n)
-	local total = OV.logCount
-	local first = total - n + 1
-	if first < 1 then first = 1 end
-	local out, k = {}, 0
-	for i = first, total do
-		k = k + 1
-		out[k] = OV.logLines[OV.mod(i - 1, OV.LOG_MAX) + 1]
-	end
-	return out, k
 end
 
 function OV.Print(msg)
 	if DEFAULT_CHAT_FRAME then
 		DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffEqVoice|r " .. msg)
 	end
-end
-
--- ------------------------------------------------------------------- trace
--- Boundary-by-boundary narration for diagnosing a test. Every trace line goes to the log ring and, as "OVT <seq> <wall> <text>" lines
--- after the frame, into the outbound bridge file, so the desktop client logs what the addon saw next to its own lines. It goes to the
--- chat frame only when a developer asked (/ev trace on): a player never sees it.
-
-OV.TRACE_KEEP = 16
-OV.traceSeq   = OV.traceSeq or 0
-OV.traceRing  = OV.traceRing or {}
-
-function OV.Trace(msg, quiet)
-	msg = string.gsub(tostring(msg), "%c", " ")
-	if string.len(msg) > 200 then msg = string.sub(msg, 1, 200) end
-	OV.traceSeq = OV.traceSeq + 1
-	OV.traceRing[OV.mod(OV.traceSeq - 1, OV.TRACE_KEEP) + 1] =
-		{ seq = OV.traceSeq, wall = (time and time()) or 0, text = msg }
-	OV.Log("T " .. msg)
-	if not quiet and OV.db and OV.db.chatTrace == true then
-		OV.Print("|cff9fe89f" .. msg .. "|r")
-	end
-end
-
--- The newest trace lines as bridge-file text (empty when there are none).
-function OV.TraceText()
-	local first = OV.traceSeq - OV.TRACE_KEEP + 1
-	if first < 1 then first = 1 end
-	local out, n = {}, 0
-	for i = first, OV.traceSeq do
-		local e = OV.traceRing[OV.mod(i - 1, OV.TRACE_KEEP) + 1]
-		if e and e.seq == i then
-			n = n + 1
-			out[n] = "OVT " .. e.seq .. " " .. e.wall .. " " .. e.text
-		end
-	end
-	return table.concat(out, "\n")
 end
 
 -- The logged-in character as part of a file name, or nil when it is not plain ASCII letters. Two game

@@ -342,7 +342,6 @@ function Panel.StartReplay(now)
 	end
 	if table.getn(q) > 0 then
 		Panel.replayQueue, Panel.replayAt = q, now
-		OV.Trace("settings: handing " .. table.getn(q) .. " saved setting(s) to the app", true)
 	end
 end
 
@@ -516,7 +515,6 @@ end
 local function fail(err)
 	if Panel.error ~= tostring(err) then
 		Panel.error = tostring(err)
-		OV.Trace("panel error: " .. tostring(err))
 	end
 end
 
