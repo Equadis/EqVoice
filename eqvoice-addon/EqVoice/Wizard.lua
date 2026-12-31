@@ -5,7 +5,7 @@
 --   1 Welcome        what EqVoice is
 --   2 Microphone     the microphone Windows chose, a list to pick another, and a live level bar to see that it works
 --   3 Speakers       the same, and a test sound
---   4 Push to talk   open microphone or push to talk, and the key (press a new one to bind it)
+--   4 Push to talk   open microphone or push to talk, and the hotkey (hold up to three keys to bind them; Esc for none)
 --   5 Voice options  your microphone's volume, everyone else's volume, mute and deafen, and the one-minute microphone setup
 --   6 Check          Microphone detected, Output detected, EqVoice connected: then Finish
 --
@@ -138,7 +138,7 @@ function Wizard.Build()
 	p4.ptt = newButton(f, "EqVoiceWizardPtt", "Push to talk", 180, 214, -116, function() OV.Panel.SetMode("ptt") end)
 	p4.keytext = newText(f, "GameFontNormal", 24, -166, 392, 14)
 	p4.key = newButton(f, "EqVoiceWizardKey", "Change hotkey binding", 180, 24, -196, function()
-		if OV.Panel.capturing then OV.Panel.StopCapture("key not changed") else OV.Panel.CaptureKey() end
+		if OV.Panel.capturing then OV.Panel.StopCapture("hotkey not changed") else OV.Panel.CaptureKey() end
 	end)
 	f.pages[5] = p4
 
@@ -146,7 +146,7 @@ function Wizard.Build()
 	local p5 = {}
 	p5.sIn, p5.inText = ui.sliderRow(f, "WizIn", "Boost", -80, 0, 200, 1, 50,
 		function(v) return string.format("%d%%", v) end, function(v) OV.Panel.SetInput(v) end)
-	p5.sOut, p5.outText = ui.sliderRow(f, "WizOut", "Other players", -112, 0, 100, 1, 50,
+	p5.sOut, p5.outText = ui.sliderRow(f, "WizOut", "Other players", -112, 0, 200, 1, 50,
 		function(v) return string.format("%d%%", v) end, function(v) OV.Panel.SetVolume(v) end)
 	p5.setup = newButton(f, "EqVoiceWizardMicSetup", "Calibrate", 392, 24, -150, function() OV.Panel.StartSetup() end, 30)
 	p5[1] = newText(f, "GameFontDisableSmall", 24, -192, 392, 60)
@@ -284,8 +284,8 @@ function Wizard.Refresh(m)
 		ui.setSelected(p.open, m.mode == "open")
 		ui.setSelected(p.ptt, m.mode == "ptt")
 		if m.capturing then
-			p.keytext:SetText("Press the key you want to use...")
-			p.key:SetText("Press a key (Esc cancels)")
+			p.keytext:SetText(m.held ~= "" and (m.held .. " ... let go to set it") or "Hold the keys you want, up to three together...")
+			p.key:SetText("Esc: no hotkey")
 		else
 			p.keytext:SetText((m.mode == "ptt" and "Push-to-talk key: " or "Toggle mute key: ") .. m.key)
 			p.key:SetText("Change hotkey binding")

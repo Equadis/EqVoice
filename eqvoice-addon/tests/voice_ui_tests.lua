@@ -607,31 +607,96 @@ do
 	Stub.Advance(0.25)
 	local c = EqVoiceKeyCapture
 	check(c ~= nil and c.shown, "the key listener is up"); eq(c.keyboard, true, "it takes the keyboard"); eq(c.mouse, true, "and the mouse")
-	eq(P.capturing, true, "capturing"); check(string.find(f.bKey.text, "Press a key", 1, true), "the button says so: " .. f.bKey.text)
-	check(chatHas("Press the key"), "and so does the chat")
-	_G.arg1 = "ESCAPE"; c.scripts.OnKeyDown()
-	eq(c.shown, false, "Escape stops listening"); eq(P.capturing, false, "capturing is over"); check(chatHas("key not changed"), "and says nothing changed")
-	eq(lastSent(OV), nil, "and nothing was sent")
-	Stub.Click(f.bKey)
-	_G.arg1 = "F10"; c.scripts.OnKeyDown()
+	eq(P.capturing, true, "capturing"); check(string.find(f.bKey.text, "Press the keys", 1, true), "the button says so: " .. f.bKey.text)
+	check(chatHas("up to three together"), "and so does the chat"); eq(lastSent(OV), "keywait 1", "the hotkey in force is put to sleep meanwhile")
+	local function down(k) _G.arg1 = k; c.scripts.OnKeyDown() end
+	local function up(k) _G.arg1 = k; c.scripts.OnKeyUp() end
+	local function frame() _G.arg1 = 0.02; c.scripts.OnUpdate() end
+	local function keySent()                                                    -- the newest "key" command
+		local s, last = sent(OV), nil
+		for i = 1, table.getn(s) do if s[i].cmd == "key" then last = s[i].arg end end
+		return last
+	end
+	-- one key: bound when it is let go
+	down("F10"); down("F10")
+	eq(keySent(), nil, "still held (and repeating): nothing is bound yet"); eq(c.shown, true, "")
+	up("F10")
 	eq(lastSent(OV), "key F10", "the game's name for the key goes to the app as it is"); eq(c.shown, false, "and the listener is gone")
+	-- several, held together
 	Stub.Click(f.bKey)
-	_G.arg1 = "Button4"; c.scripts.OnMouseDown()
-	eq(lastSent(OV), "key Button4", "a mouse button goes the same way")
+	down("SHIFT"); down("CTRL"); Stub.Advance(0.25)
+	eq(f.bKey.text, "Ctrl + Shift ...", "the button shows what is held so far")
+	down("M"); up("M")
+	eq(keySent(), "CTRL SHIFT M", "Ctrl + Shift + M, whichever was pressed first"); eq(P.capturing, false, "letting one go is enough")
+	up("CTRL"); up("SHIFT")
+	eq(keySent(), "CTRL SHIFT M", "and the other two change nothing"); check(chatHas("hotkey: Ctrl + Shift + M"), "the chat says what it is")
 	Stub.Click(f.bKey)
-	_G.arg1 = "LeftButton"; c.scripts.OnMouseDown()
-	eq(lastSent(OV), "key Button4", "a left click cancels instead (nothing new sent)"); eq(P.capturing, false, "")
+	down("LCTRL"); down("F9"); up("F9")
+	eq(keySent(), "CTRL F9", "a client that says which Ctrl it was: either side counts")
+	Stub.Click(f.bKey)
+	down("LSHIFT"); up("LSHIFT")
+	eq(keySent(), "LSHIFT", "a modifier on its own is a key like any other")
+	-- a client that keeps the modifiers to itself: they are read from its own state
+	Stub.Click(f.bKey)
+	Stub.ctrl = true; frame(); Stub.alt = true; frame(); down("K"); frame(); up("K")
+	eq(keySent(), "CTRL ALT K", "modifiers without a key event of their own")
+	Stub.ctrl, Stub.alt = false, false
+	Stub.Click(f.bKey)
+	Stub.shift = true; frame(); Stub.shift = false; frame()
+	eq(keySent(), "SHIFT", "and one alone, let go")
+	Stub.alt = true
+	Stub.Click(f.bKey)
+	frame(); down("J"); up("J")
+	eq(keySent(), "J", "an Alt that was down before the question (Alt-Tab leaves it so) is not part of the answer")
+	Stub.alt = false
+	-- at most three
+	Stub.Click(f.bKey)
+	down("CTRL"); down("ALT"); down("SHIFT"); down("X"); up("X")
+	eq(keySent(), "CTRL ALT SHIFT", "a fourth key is not taken")
+	-- mouse buttons, alone and with a modifier
+	Stub.Click(f.bKey)
+	_G.arg1 = "Button4"; c.scripts.OnMouseDown(); c.scripts.OnMouseUp()
+	eq(keySent(), "Button4", "a mouse button goes the same way")
+	Stub.Click(f.bKey)
+	down("SHIFT"); _G.arg1 = "Button5"; c.scripts.OnMouseDown(); c.scripts.OnMouseUp()
+	eq(keySent(), "SHIFT Button5", "")
+	-- a click cancels
+	Stub.Click(f.bKey)
+	_G.arg1 = "LeftButton"; c.scripts.OnMouseDown(); c.scripts.OnMouseUp()
+	eq(keySent(), "SHIFT Button5", "a left click cancels (nothing new sent)"); eq(P.capturing, false, ""); check(chatHas("hotkey not changed"), "and says so")
+	eq(lastSent(OV), "keywait 0", "the hotkey in force works again")
 	Stub.Click(f.bKey)
 	_G.arg1 = "RightButton"; c.scripts.OnMouseDown()
 	eq(P.capturing, false, "so does a right click")
 	Stub.Click(f.bKey)
 	Stub.Click(f.bKey)
-	eq(P.capturing, false, "clicking the button again cancels")
-	put(OV, 2)
+	eq(P.capturing, false, "clicking the button again cancels"); eq(keySent(), "SHIFT Button5", "")
+	-- Escape: no hotkey at all
+	Stub.Click(f.bKey)
+	down("ESCAPE")
+	eq(lastSent(OV), "key none", "Escape takes the hotkey away"); eq(c.shown, false, "and stops listening"); eq(OV.db.settings.key, "none", "remembered like any other choice")
+	up("ESCAPE"); eq(lastSent(OV), "key none", "")
+	put(OV, 2, { fields = (string.gsub(DEFAULT, "key=F9", "key=none")) })
+	eq(f.bKey.text, "Keybind: not set", "the panel says there is none")
+	put(OV, 3, { fields = (string.gsub(DEFAULT, "key=F9", "key=Ctrl_+_F9")) })
+	eq(f.bKey.text, "Keybind: Ctrl + F9", "a combination")
+	put(OV, 4, { fields = (string.gsub(DEFAULT, "key=F9", "key=Ctrl_+_Shift_+_Mouse_4_(back)")) })
+	eq(f.bKey.text, "Ctrl + Shift + Mouse 4", "a long one has the button to itself")
+	-- the game's own binding on the same keys
+	Stub.bindings = { M = "TOGGLEWORLDMAP", ["CTRL-F9"] = "SHAPESHIFTBUTTON9" }; _G.BINDING_NAME_TOGGLEWORLDMAP = "Toggle World Map"
+	Stub.Click(f.bKey); down("CTRL"); down("SHIFT"); down("M"); up("M")
+	check(chatHas("The game uses M too (Toggle World Map)"), "what the game does on those keys is said")
+	Stub.chat = {}
+	Stub.Click(f.bKey); down("CTRL"); down("F9"); up("F9")
+	check(chatHas("SHAPESHIFTBUTTON9"), "a binding on the very combination counts first")
+	Stub.chat = {}
+	Stub.Click(f.bKey); down("F10"); up("F10")
+	check(not chatHas("The game uses"), "and a free key gets no such line")
+	put(OV, 5)
 	Stub.Click(f.bKey)
 	Stub.Advance(11)
-	eq(P.capturing, false, "and ten seconds of nothing gives up"); eq(c.shown, false, "")
-	put(OV, 3)
+	eq(P.capturing, false, "ten seconds of nothing gives up"); eq(c.shown, false, ""); eq(keySent(), "F10", "")
+	put(OV, 6)
 	Stub.Click(f.bKey)
 	_G.arg1 = "UNKNOWN"; c.scripts.OnKeyDown()
 	eq(P.capturing, true, "a key the client cannot name is ignored: still waiting")
@@ -821,6 +886,39 @@ do
 
 end
 
+sec("voice ui: a right-click on your own icon mutes, on the headphones it undeafens")
+do
+	local OV = login()
+	local seq = 0
+	local function app(mute, deaf, tx) seq = seq + 1; OV.Panel.pending = {}; put(OV, seq, { fields = string.gsub(string.gsub(string.gsub(DEFAULT, "mute=0", "mute=" .. mute), "deaf=0", "deaf=" .. deaf), "tx=1", "tx=" .. tx), peers = { "Alice 5.0 1 0 direct m 0" } }) end
+	local pf = CreateFrame("Frame", "PlayerFrame", UIParent)
+	local name = pf:CreateFontString("PlayerName", "OVERLAY", "GameFontNormalSmall")
+	name:SetText("Me")
+	app(0, 0, 1)
+	local ic = OV.Icons.surf[2].icon
+	eq(ic.state, "o", "your own icon, microphone open")
+	Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "mute 1", "right-click: muted"); check(EqVoicePanel == nil or not EqVoicePanel.shown, "and the panel stays closed")
+	app(1, 0, 0); eq(ic.state, "m", "the muted microphone")
+	Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "mute 0", "right-click on it: unmuted")
+	-- deafened with the microphone shut: the headphones, then the microphone
+	app(1, 1, 0); eq(ic.state, "D", "the pair")
+	ic.btn.layout = { 100, 0, 133 }
+	Stub.cursorX = 105; Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "deafen 0", "right-click on the headphones: undeafened")
+	app(1, 1, 0)
+	Stub.cursorX = 125; Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "mute 0", "right-click on the microphone beside them: only the microphone")
+	Stub.cursorX = nil
+	app(0, 0, 1)
+	Stub.Click(ic.btn); check(EqVoicePanel.shown, "a left click still opens the panel")
+	-- the standalone button, which shows one picture at a time
+	Stub.Click(EqVoiceIndicator, "RightButton"); eq(lastSent(OV), "mute 1", "the standalone button: the microphone")
+	app(1, 1, 0); Stub.Click(EqVoiceIndicator, "RightButton"); eq(lastSent(OV), "deafen 0", "and the headphones while it shows them")
+	-- somebody else's icon: nothing of yours changes
+	name:SetText("Alice"); app(0, 0, 1)
+	local before = table.getn(sent(OV))
+	Stub.Click(ic.btn, "RightButton"); eq(table.getn(sent(OV)), before, "a right-click on another player's icon sends nothing")
+	Stub.Click(ic.btn); check(EqVoicePlayer.shown, "a left click still opens their settings")
+end
+
 sec("voice ui: the microphone setup overlay")
 do
 	local OV = login()
@@ -966,7 +1064,7 @@ do
 	eq(f.sVol.frame, nil, "there is no slider"); check(f.sVol.down ~= nil and f.sVol.up ~= nil, "but a minus and a plus instead")
 	eq(f.sVol.down.text, "-", ""); eq(f.sVol.up.text, "+", "")
 	Stub.Click(f.sVol.down); Stub.Advance(0.5)
-	eq(lastSent(OV), "volume 90", "minus lowers the volume a tenth of its range: 100 -> 90"); eq(f.volText.text, "90%", "and the number shows it")
+	eq(lastSent(OV), "volume 80", "minus lowers the volume a tenth of its range: 100 -> 80"); eq(f.volText.text, "80%", "and the number shows it")
 	Stub.Click(f.sIn.up); Stub.Advance(0.5)
 	eq(lastSent(OV), "input 120", "plus raises the microphone boost by a tenth of 200: 100 -> 120")
 	check(P.error ~= nil and string.find(P.error, "Slider", 1, true), "the failure was noted so that it can be found: " .. tostring(P.error))
@@ -1121,14 +1219,22 @@ do
 	eq(f.pages[5].keytext.text, "Push-to-talk key: F9", "with push to talk it is the push-to-talk key")
 	Stub.Click(f.pages[5].open); eq(lastSent(OV), "mode open", "open microphone")
 	Stub.Click(f.pages[5].key); Stub.Advance(0.25)
-	check(P.capturing, "the key button listens for the next key"); check(string.find(f.pages[5].keytext.text, "Press the key", 1, true), f.pages[5].keytext.text)
-	_G.arg1 = "F10"; EqVoiceKeyCapture.scripts.OnKeyDown()
-	eq(lastSent(OV), "key F10", "any key can be bound, not only F9")
+	check(P.capturing, "the key button listens for the next keys"); check(string.find(f.pages[5].keytext.text, "up to three together", 1, true), f.pages[5].keytext.text)
+	eq(f.pages[5].key.text, "Esc: no hotkey", "and says how to have none")
+	_G.arg1 = "CTRL"; EqVoiceKeyCapture.scripts.OnKeyDown(); Stub.Advance(0.25)
+	check(string.find(f.pages[5].keytext.text, "Ctrl ...", 1, true), "what is held so far: " .. f.pages[5].keytext.text)
+	_G.arg1 = "F9"; EqVoiceKeyCapture.scripts.OnKeyDown(); EqVoiceKeyCapture.scripts.OnKeyUp()
+	eq(lastSent(OV), "key CTRL F9", "any keys can be bound, not only F9")
+	app((string.gsub(BASE, "key=F9", "key=none")))
+	eq(f.pages[5].keytext.text, "Toggle mute key: not set", "no hotkey is said in words")
+	app((string.gsub(BASE, "key=F9", "key=Ctrl_+_Shift_+_M")))
+	eq(f.pages[5].keytext.text, "Toggle mute key: Ctrl + Shift + M", "and a combination is written out")
 	-- calibrate
 	Stub.Click(f.bNext)
 	eq(f.title.text, "Calibrate", ""); app()
 	Stub.Drag(f.pages[6].sIn.frame, 150); Stub.Advance(0.5); eq(lastSent(OV), "input 150", "the microphone's volume")
 	Stub.Drag(f.pages[6].sOut.frame, 60); Stub.Advance(0.5); eq(lastSent(OV), "volume 60", "everyone else's")
+	Stub.Drag(f.pages[6].sOut.frame, 200); Stub.Advance(0.5); eq(lastSent(OV), "volume 200", "which goes to 200% like your own"); eq(f.pages[6].outText.text, "200%", "")
 	Stub.Click(f.pages[6].setup); eq(lastSent(OV), "calibrate 1", "the calibration is one click away")
 	Stub.Click(EqVoiceSetup and EqVoiceSetup.bCancel or f.bNext)
 	-- the check
@@ -1225,6 +1331,16 @@ do
 	local any = false
 	for k, v in pairs(got) do if k ~= "watch" then any = true end end
 	eq(any, false, "an app that already has them all gets nothing")
+	-- a combination, and no hotkey at all, are recognised in the app's own spelling
+	for _, k in ipairs({ { "CTRL SHIFT M", "Ctrl_+_Shift_+_M" }, { "CTRL Button4", "Ctrl_+_Mouse_4_(back)" }, { "none", "none" } }) do
+		OV.db.settings.key = k[1]
+		Stub.Advance(8)
+		got = {}
+		seq = seq + 1
+		put(OV, seq, { fields = (string.gsub(fields2, "Mouse_4", k[2])), devices = DEV })
+		Stub.Advance(4)
+		eq(got.key, nil, k[1] .. " is " .. k[2] .. ": not sent again")
+	end
 end
 
 sec("voice ui: the panel picks the microphone and the speakers")

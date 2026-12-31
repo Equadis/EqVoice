@@ -5,7 +5,7 @@
 --   OVC1 <seq> <unix-ts> <crc> <character>
 --   <id> <command> <argument>            the newest few commands, oldest first
 --
---   commands   mode open|ptt    mute 0|1    deafen 0|1    volume 0..100    test 1
+--   commands   mode open|ptt    mute 0|1    deafen 0|1    volume 0..200    test 1
 --   id         strictly increasing, and it starts from the wall clock (seconds x 100), so a desktop that starts later
 --              ignores commands from before it started, and no command is applied twice
 --

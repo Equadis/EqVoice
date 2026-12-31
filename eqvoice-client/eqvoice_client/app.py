@@ -42,7 +42,7 @@ from .bridge.uifiles import ControlReader, StatusWriter, control_path, status_pa
 from .config import Config
 from .logbuf import RING, ensure_logging
 from .peers import PS, PeerConfig, PeerManager
-from .ptt import KeyPoller, vk_from_code, vk_from_mouse, vk_from_wow
+from .ptt import KeyPoller, combo, vk_from_code, vk_from_mouse, vk_from_wow
 from .roster import Roster
 from .signalling import SignallingClient
 from .resources import ResourceMeter, process_table, tree_pids
@@ -54,6 +54,7 @@ UI_DIR = Path(__file__).parent / "ui"
 TICK = 0.25
 METRICS_EVERY = 30.0
 RESOURCES_EVERY = 10.0
+KEY_CAPTURE_S = 12.0                    # the game waits ten seconds for a new hotkey
 DEFAULT_STUN = [{"urls": ["stun:stun.l.google.com:19302"]}]
 
 
@@ -268,11 +269,12 @@ class App:
         self._warned: set = set()                       # media_warning problems already traced
         self._log_cb = self._on_log_line
         if cfg.audio.ptt_code:
-            k = vk_from_code(cfg.audio.ptt_code)
+            k = combo(vk_from_code(c) for c in cfg.audio.ptt_code.split("+"))
             if k:
-                cfg.audio.ptt_vk = k[0]
+                cfg.audio.ptt_vks = k[0]
+        self.key_capture_until = -100.0                 # a new hotkey is being chosen: the one in force does nothing meanwhile
         # the tail that keeps a push-to-talk word from being clipped would swallow a quick second press of the mute key, so open mic has none
-        self.ptt = KeyPoller(lambda: int(cfg.audio.ptt_vk), self._on_ptt,
+        self.ptt = KeyPoller(lambda: () if self.clock() < self.key_capture_until else cfg.audio.ptt_vks, self._on_ptt,
                              lambda: 0 if cfg.audio.mode == "open" else int(cfg.audio.ptt_release_ms))
 
     def _hook_trace(self, src) -> None:
@@ -726,7 +728,7 @@ class App:
         return {"level": summary["level"], "mode": a.mode, "mute": int(bool(a.muted)), "deaf": int(bool(a.deafened)),
                 "sp": self._spatial(), "mt": int(self.mic_test),
                 "tx": int(self.tx_enabled), "talk": int(talking), "vl": self._self_voice_level(), "vol": int(round(float(a.master_volume) * 100)), "ing": int(round(self._input_gain() * 100)),
-                "near": self.peers.nearby_count(), "conn": self.peers.counts()["CONNECTED"], "key": a.ptt_label or "?",
+                "near": self.peers.nearby_count(), "conn": self.peers.counts()["CONNECTED"], "key": a.ptt_label or "none",
                 "dn": int(bool(a.get("denoise", True))),
                 "game": int(view.status == "live"), "hub": int(self.signalling.state == "registered"),
                 "mic": self.mic.get("state") or "starting", "app": __version__, "boost": self._boost(), "gate": self._gate_label(),
@@ -874,7 +876,7 @@ class App:
                 self._set_mic_test(arg == "1")
             elif cmd == "volume":
                 try:
-                    msg = {"cmd": "master_volume", "value": max(0, min(100, int(float(arg)))) / 100.0}
+                    msg = {"cmd": "master_volume", "value": max(0, min(200, int(float(arg)))) / 100.0}
                 except ValueError:
                     msg = None
             elif cmd == "input":
@@ -888,6 +890,8 @@ class App:
                 msg = {"cmd": "boost", "value": arg}
             elif cmd == "key" and arg:
                 msg = {"cmd": "ptt_key", "wow": arg}
+            elif cmd == "keywait" and arg in ("0", "1"):
+                msg = {"cmd": "key_capture", "value": arg == "1"}
             elif cmd == "denoise" and arg in ("0", "1"):
                 msg = {"cmd": "denoise", "value": arg == "1"}
             elif cmd in ("micdev", "spkdev"):
@@ -1513,22 +1517,24 @@ class App:
                     a.player_volume = dict(self.peers.volumes)
                     trace("player_volume", name=name, volume=round(self.peers.volume_of(name), 2))
         elif cmd == "ptt_key":
-            if "code" in m:
-                k = vk_from_code(str(m["code"]), m.get("key"))
-                a.ptt_code = str(m["code"]) if k else a.ptt_code
-            elif "wow" in m:                                     # the key as the game spells it: the in-game "change key" button
-                k = vk_from_wow(str(m["wow"]))
-                a.ptt_code = "" if k else a.ptt_code
+            # the keys held together: as the game spells them ("CTRL SHIFT M", or "none"), or a list of {code, key} and {button} from the window
+            if "wow" in m:
+                names = str(m["wow"]).split()
+                keys, codes = [] if names == ["none"] else [vk_from_wow(n) for n in names], []
             else:
-                k = vk_from_mouse(int(m.get("button", 0)))
-                a.ptt_code = "" if k else a.ptt_code
+                keys = [vk_from_mouse(int(d["button"])) if "button" in d else vk_from_code(str(d.get("code")), d.get("key")) for d in m.get("keys", [])]
+                codes = [str(d["code"]) for d in m.get("keys", []) if "code" in d]
+            k = combo(keys) if keys else ([], "")
             trace("ptt_key", ok=bool(k), label=k[1] if k else "", source="game" if "wow" in m else "window")
             if k:
-                a.ptt_vk, a.ptt_label = k
-                log.info("push-to-talk key set to %s (virtual key 0x%02X)", k[1], k[0])
+                a.ptt_vks, a.ptt_label = k
+                a.ptt_code = "+".join(codes) if len(codes) == len(keys) else ""
+                log.info("hotkey set to %s", k[1] or "nothing")
                 self.key_note = ("", 0.0)
             elif "wow" in m:
-                self.key_note = ("%s cannot be used as the key" % str(m["wow"])[:20], self.clock())
+                self.key_note = ("%s cannot be used as the key" % " + ".join(names)[:40], self.clock())
+        elif cmd == "key_capture":
+            self.key_capture_until = self.clock() + KEY_CAPTURE_S if m.get("value") else -100.0
         elif cmd == "denoise":
             a.denoise = bool(m.get("value"))
             trace("denoise", on=a.denoise)
@@ -1539,11 +1545,11 @@ class App:
         elif cmd == "peer_volume":
             sid, val = m.get("sid"), float(m.get("value", 1.0))
             if isinstance(sid, str):
-                a.peer_volume[sid] = max(0.0, min(1.5, val))
+                a.peer_volume[sid] = max(0.0, min(2.0, val))
                 self.media({"cmd": "volume", "sid": sid, "value": a.peer_volume[sid]})
         elif cmd == "master_volume":
             try:
-                v = max(0.0, min(1.0, float(m.get("value", 1.0))))
+                v = max(0.0, min(2.0, float(m.get("value", 1.0))))
             except (TypeError, ValueError):
                 v = 1.0
             a.master_volume = v

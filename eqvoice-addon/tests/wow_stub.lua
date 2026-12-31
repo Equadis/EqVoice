@@ -27,7 +27,8 @@ local function reset()
 	Stub.fileError = nil
 	Stub.fileLast = nil
 	Stub.fs = {}                  -- fake game-folder files, by name
-	Stub.shift = false            -- is Shift held (IsShiftKeyDown)
+	Stub.shift, Stub.ctrl, Stub.alt = false, false, false     -- is Shift held (IsShiftKeyDown), Ctrl, Alt
+	Stub.bindings = {}            -- the game's own key bindings: "SHIFT-M" -> action
 	Stub.noSlider = nil           -- true: CreateFrame("Slider") fails, as on a client without one
 end
 
@@ -262,6 +263,9 @@ function Stub.Boot(opts)
 	for i = 1, table.getn(Stub.MICRO_NAMES) do _G[Stub.MICRO_NAMES[i]] = nil end
 	_G.LFGMicroButton, _G.PVPMicroButton, _G.ShopMicroButton = nil, nil, nil
 	_G.IsShiftKeyDown = function() return Stub.shift and 1 or nil end
+	_G.IsControlKeyDown = function() return Stub.ctrl and 1 or nil end
+	_G.IsAltKeyDown = function() return Stub.alt and 1 or nil end
+	_G.GetBindingAction = function(key) return Stub.bindings[key] or "" end
 	_G.SlashCmdList = {}
 	_G.UIParent = newFrame("UIParent")
 	_G.WorldMapFrame = newFrame("WorldMapFrame")
@@ -487,8 +491,15 @@ function Stub.MicroBar(x, y, scale)
 	return out
 end
 
+-- As on the client, a button only hears the clicks it registered for (the left one, when it registered none).
 function Stub.Click(f, button)
-	_G.this, _G.arg1 = f, button or "LeftButton"
+	button = button or "LeftButton"
+	local heard = button == "LeftButton" and table.getn(f.clicks or {}) == 0
+	for _, c in ipairs(f.clicks or {}) do
+		if c == button .. "Up" then heard = true end
+	end
+	if not heard then return end
+	_G.this, _G.arg1 = f, button
 	if f.scripts.OnClick then f.scripts.OnClick() end
 end
 

@@ -177,7 +177,7 @@ do
 	-- volume snaps to steps of 5 and stays in range
 	P.SetVolume(73); eq(P.pending.vol.value, 73, "73 stays 73")
 	P.SetVolume(-20); eq(P.pending.vol.value, 0, "floor 0")
-	P.SetVolume(500); eq(P.pending.vol.value, 100, "ceiling 100")
+	P.SetVolume(500); eq(P.pending.vol.value, 200, "ceiling 200")
 end
 
 -- ===================================================================== commands out
@@ -255,7 +255,7 @@ do
 	s("OPEN"); eq(last(), "mode open", "upper case works")
 	Stub.Advance(4)                      -- let the clicked values lapse, so status shows what the app said
 	local n = table.getn(Stub.chat)
-	s("vol"); check(chatHas("usage: /eqvc vol 0-100"), "vol without a number explains itself")
+	s("vol"); check(chatHas("usage: /eqvc vol 0-200"), "vol without a number explains itself")
 	s("input"); check(chatHas("usage: /eqvc input 0-200"), "and so does input")
 	s("status"); check(chatHas("Ready: Me on Testrealm"), "status prints the app's headline")
 	check(chatHas("volume 100%"), "and the volume")
@@ -317,7 +317,7 @@ do
 	eq(P.Model(Stub.now).deaf, true, "Deafen")
 	-- the output volume is a slider: the number follows the hand at once, the value is sent once the hand rests
 	check(f.sVol.frame ~= nil, "the output volume is a slider"); eq(f.sVol.frame.kind, "Slider", "of the client's own kind")
-	eq(f.sVol.frame.orientation, "HORIZONTAL", "lying down"); eq(f.sVol.frame.min, 0, "from 0"); eq(f.sVol.frame.max, 100, "to 100"); eq(f.sVol.frame.step, 1, "continuously")
+	eq(f.sVol.frame.orientation, "HORIZONTAL", "lying down"); eq(f.sVol.frame.min, 0, "from 0"); eq(f.sVol.frame.max, 200, "to 200"); eq(f.sVol.frame.step, 1, "continuously")
 	eq(f.sVol.frame:GetValue(), 100, "it stands at the volume")
 	local nsent = table.getn(parseControl(OV, Stub.fs["eqvoice-ctl-Me.txt"]).cmds)
 	Stub.Drag(f.sVol.frame, 80)                                       -- the player drags it

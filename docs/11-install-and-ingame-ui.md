@@ -25,7 +25,7 @@ give two copies. A copy started by hand attaches to the game that is open and sa
 | `/eqvc` | open or close the panel |
 | `/eqvc open` · `/eqvc ptt` | open microphone (default) · push to talk (key shown in the panel, F9 unless changed) |
 | `/eqvc mute` · `unmute` · `deafen` · `undeafen` | mute yourself · deafen = hear nobody, nobody hears you |
-| `/eqvc vol 0-100` | output volume (steps of 5) on top of distance and per-player volume |
+| `/eqvc vol 0-200` | output volume (100 = as the voices come) on top of distance and per-player volume |
 | `/eqvc input 0-200` | how loud your microphone is before the noise gate and everything else (100 = as it comes; the setup may move it) |
 | `/eqvc setup` | the microphone setup: stay silent, talk normally, shout (see below) |
 | `/eqvc test` | play the speaker test (two rising notes) |
@@ -39,15 +39,14 @@ the micro bar and follows it: the bar's size, and wherever a UI addon (EquadisCl
 the bar once a second, so a hidden micro bar makes the button float at the top of the screen and it docks again when the bar is back.
 The **colour of the microphone** is the state: green = live (open mic, or the push-to-talk key is ready), cyan = talking, yellow = a
 warning, red = an error, grey = the desktop program is not running; a red slash over it means muted or deafened. Hover it for the exact
-words (`MIC ON`, `TALKING`, `PTT F9`, `MUTED`, `DEAF`, `CHECK`, `ERROR`, `NO APP`). Click it for the panel, **right-click to mute**,
+words (`MIC ON`, `TALKING`, `PTT F9`, `MUTED`, `DEAF`, `CHECK`, `ERROR`, `NO APP`). Click it for the panel, **right-click to mute** (to undeafen while it shows the headphones),
 **Shift-drag** to put it somewhere else for good (the place and size are remembered; `/eqvc reset` docks it again). Dragging needs Shift
 so a stray drag in a row of buttons does nothing.
 
 **The panel** (440 x 462, in four sections; the microphone and speaker buttons carry the addon's own small pictures):
 
-* **Microphone**: Open mic / Push to talk, Mute / Deafen, the **key** (click, then press the new one; hover it for what it does in the mode you
-  are in), **Input volume** (a slider, 0-200%, 100 = as the microphone gives it) and **Set up mic**.
-* **Speaker**: **Output volume** (a slider, 0-100% in steps of 5) and **Test speakers**.
+* **Microphone**: Open mic / Push to talk, Mute / Deafen, the **key** (click, then hold the new one, up to three keys together, and let go), **Input volume** (a slider, 0-200%, 100 = as the microphone gives it) and **Set up mic**.
+* **Speaker**: **Output volume** (a slider, 0-200%, 100 = as the voices come) and **Test speakers**.
 * **Voice processing**: **Boost** (a four-stop slider: off, low x1.4, normal x2, high x3: how much louder people are right next to you) and the
   **Noise gate** (a slider for the bar, -80 to -20 dB, and a button for the mode: Auto, Manual, Off; moving the slider while it is on Auto
   switches it to Manual at the place you put it).
@@ -197,15 +196,20 @@ before being clean.
 
 ## The key, mute, deafen and the mute list
 
-**One key** (`audio.ptt_code`; F9 by default) with two jobs, by the transmit mode. With **push to talk** you hold it to speak (a 200 ms tail
+**One hotkey** (`audio.ptt_vks`, one to three keys held together; F9 by default) with two jobs, by the transmit mode. With **push to talk** you hold it to speak (a 200 ms tail
 keeps word ends). With an **open microphone** each press **mutes or unmutes** you (no tail, so two quick taps are two toggles); it never undeafens.
 Every mute, unmute, deafen and undeafen plays a short blip through your speakers (falling = off, rising = on; `audio.cues`), because in a full-screen
-game the indicator is not always in sight. While deafened only the deafen and undeafen blips play.
+game the indicator is not always in sight. While deafened only the deafen and undeafen blips play. The page's audio context makes the blip: the browser does
+not load an `<audio>` element's file in a hidden window, where the engine lives, until something else has played there.
 
-**Change it** in the window (Key button, then press a key or mouse button 3, 4 or 5) or **in the game**: the panel's key button (or `/eqvc key`)
-listens for the next key press and hands the game's own name for it (`F10`, `A`, `NUMPAD1`, `LSHIFT`, `BUTTON4`...) to the app, which turns it into the
-key it watches (`ptt.vk_from_wow`; Escape, Enter and left and right click are refused and the panel says why). The button reads "Mute key: F9" with an open
-microphone and "Push-to-talk key: F9" in push to talk. Escape, a left or right click, or ten seconds of nothing cancels.
+**Change it** in the window (Key button) or **in the game** (the panel's key button, the setup, or `/eqvc key`): hold up to three keys or mouse buttons 3, 4
+and 5 together, then let one go. The game hands its own names for them (`F10`, `CTRL SHIFT M`, `BUTTON4`...) to the app, which turns them into the keys it
+watches (`ptt.vk_from_wow`, `ptt.combo`; Enter is refused and the panel says why). In a combination the left and the right Ctrl, Alt or Shift both
+count. **Escape removes the hotkey**: the button then reads "not set", and no key mutes or talks. A left or right click, or ten seconds of nothing, cancels. The
+hotkey in force does nothing while a new one is being chosen (`keywait`).
+
+EqVoice only looks at the keys, so **the game gets them too**. If the game has something on them, chat says what it is when you bind them. A combination the
+game has nothing on does what its last key does alone: Ctrl + Shift + M also opens the map while M does.
 
 **Deafen** stops all incoming sound: every voice's output is muted at once, voices that connect while you are deafened start muted, and you stop
 transmitting too. (The page mutes each player's output element; the real-engine test checks it from the page's own report.)
@@ -230,8 +234,8 @@ made into the game's 16 x 16 textures `Voice*.tga` by `tools/make_micro_art.py`,
 | the same plain speaker, dimmed | has EqVoice, nothing more is known (not connected to them yet, or their app is not running) |
 
 (Ollie's `vol_mid`, the speaker with one small wave, is kept in `tools/art/voice-icons/open.png` but not drawn.) They appear in the panel's list, on nameplates, on the target, player and party frames
-(`Icons.lua`), and in the window's table. `/eqvc icons off` removes the ones in the game. **On the unit frames the icon is a button: a click opens the
-panel** (nameplates are only drawn on, so a click there still targets the player).
+(`Icons.lua`), and in the window's table. `/eqvc icons off` removes the ones in the game. **On the unit frames the icon is a button**: a click on
+your own opens the panel and a **right-click mutes or unmutes you** (on the headphones it undeafens); a click on another player's opens their settings (nameplates are only drawn on, so a click there still targets the player).
 
 **Where the icon goes** is decided by where the words are, not by where the box is: just after the last letter, whether the name is centred, left- or
 right-aligned, and no further than the box allows. The name that counts is the one the player *sees*. The client's own unit-frame names are

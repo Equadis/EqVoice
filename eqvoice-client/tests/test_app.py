@@ -430,22 +430,22 @@ def test_voice_controls_and_ptt(tmp_path):
             await pa.ws.send_json({"t": "ui", "cmd": "deafen", "value": True})
             await until(lambda: tx()[-1] is False, 3, "deafen silences the mic")
             assert pa.named("deafen")[-1]["value"] is True
-            await pa.ws.send_json({"t": "ui", "cmd": "ptt_key", "code": "KeyV"})
-            await pa.ws.send_json({"t": "ui", "cmd": "ptt_key", "button": 3})
-            await pa.ws.send_json({"t": "ui", "cmd": "ptt_key", "button": 0})        # left click is refused
+            await pa.ws.send_json({"t": "ui", "cmd": "ptt_key", "keys": [{"code": "KeyV"}]})
+            await pa.ws.send_json({"t": "ui", "cmd": "ptt_key", "keys": [{"button": 3}]})
+            await pa.ws.send_json({"t": "ui", "cmd": "ptt_key", "keys": [{"button": 0}]})        # left click is refused
             await asyncio.sleep(0.2)
-            assert a.cfg.audio.ptt_vk == 0x05 and "Mouse 4" in a.cfg.audio.ptt_label
+            assert a.cfg.audio.ptt_vks == [0x05] and "Mouse 4" in a.cfg.audio.ptt_label
             await pa.ws.send_json({"t": "devices", "inputs": [{"id": "m1", "label": "Mic"}], "outputs": [{"id": "s1", "label": "Spk"}]})
             await pa.ws.send_json({"t": "ui", "cmd": "set_input", "id": "m1"})
             await pa.ws.send_json({"t": "ui", "cmd": "set_output", "id": "s1"})
             await pa.ws.send_json({"t": "ui", "cmd": "peer_volume", "sid": "BBBBBBBB", "value": 9})
             await until(lambda: pa.named("volume"), 3, "volume forwarded")
-            assert pa.named("volume")[-1]["value"] == 1.5, "volume is clamped"
+            assert pa.named("volume")[-1]["value"] == 2.0, "volume is clamped"
             assert a.cfg.audio.input == "m1" and a.cfg.audio.output == "s1"
             await until(lambda: a.build_state()["devices"]["inputs"], 3, "devices stored")
             await pa.close()
         saved = json.loads((tmp_path / "Alice" / "config.json").read_text())
-        assert saved["audio"]["input"] == "m1" and saved["audio"]["ptt_vk"] == 5, "settings persist"
+        assert saved["audio"]["input"] == "m1" and saved["audio"]["ptt_vks"] == [5], "settings persist"
     run(go(), 60)
 
 

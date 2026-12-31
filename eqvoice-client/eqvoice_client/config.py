@@ -36,15 +36,15 @@ DEFAULTS = {
         "input": "",
         "output": "",
         "mode": "open",           # open | ptt: open mic is the default (switch in the game with /eqvc, or in this window)
-        "ptt_code": "F9",         # physical key (KeyboardEvent.code); resolved through your keyboard layout
-        "ptt_vk": 0,              # Windows virtual key; derived from ptt_code at start, or a mouse button
-        "ptt_label": "F9",
+        "ptt_code": "F9",         # the hotkey as physical keys (KeyboardEvent.code, joined with "+"); resolved through your keyboard layout at start
+        "ptt_vks": [],            # Windows virtual keys, 1 to 3 held together; from ptt_code at start, or as the game or a mouse button gave them
+        "ptt_label": "F9",        # "Ctrl + Shift + M"; no code, no keys and "" here: no hotkey
         "denoise": True,          # RNNoise noise suppression on the microphone (a neural network that takes breathing, fans and keyboards out of the voice)
         "ptt_release_ms": 200,
         "processing": True,       # echo cancellation, noise suppression, auto gain (turn off to debug)
         "muted": False,
         "deafened": False,
-        "master_volume": 1.0,     # 0..1 on top of the per-player volumes; set from the game panel or this window
+        "master_volume": 1.0,     # 0..2 on top of the per-player volumes; set from the game panel or this window
         "input_gain": 1.0,        # how loud your microphone is before anything else touches it: 0 .. 2.0 (1.0 = as the microphone gives it); the setup may move it
         "calibrated": False,      # the microphone setup (silence, a normal voice, a raised voice) has been run and has set the noise gate
         "max_bitrate_kbps": 24,   # cap on the voice you send and ask for, 8..64 (0 = the browser's own default, about 32)
@@ -118,7 +118,7 @@ DEFAULTS = {
         "welcomed": False,        # the one-time "here is what to do in the game" message of EqVoice.exe has been shown
     },
     "log_level": "INFO",
-    "config_version": 6,
+    "config_version": 7,
 }
 
 # Version 2 made open mic the default and F9 the push-to-talk key. A saved file from before that still says "ptt" with the
@@ -165,6 +165,12 @@ def _migrate(data: dict, saved_version: int) -> None:
         a = data.get("audio")
         if isinstance(a, dict) and a.get("boost") == "normal":
             a["boost"] = "off"
+    if saved_version < 7:                              # one key became up to three held together
+        a = data.get("audio")
+        if isinstance(a, dict):
+            vk = a.pop("ptt_vk", 0)
+            if vk and not a.get("ptt_code"):
+                a["ptt_vks"] = [int(vk)]
     data["config_version"] = DEFAULTS["config_version"]
 
 

@@ -1,4 +1,4 @@
-"""Push-to-talk: poll one key or mouse button, even while WoW has the focus.
+"""The hotkey: poll up to three keys or mouse buttons held together, even while WoW has the focus.
 
 Uses GetAsyncKeyState, which only reads whether a key is down. No keyboard hook
 is installed, nothing is injected, and no keystrokes are recorded or forwarded.
@@ -10,7 +10,7 @@ import asyncio
 import logging
 import sys
 import time
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 log = logging.getLogger("eqvoice.ptt")
 
@@ -88,6 +88,7 @@ _WOW_NAMED = {
     "UP": (0x26, "Up"), "DOWN": (0x28, "Down"), "LEFT": (0x25, "Left"), "RIGHT": (0x27, "Right"),
     "LSHIFT": (0xA0, "Left Shift"), "RSHIFT": (0xA1, "Right Shift"), "LCTRL": (0xA2, "Left Ctrl"), "RCTRL": (0xA3, "Right Ctrl"),
     "LALT": (0xA4, "Left Alt"), "RALT": (0xA5, "Right Alt"),
+    "SHIFT": (0x10, "Shift"), "CTRL": (0x11, "Ctrl"), "ALT": (0x12, "Alt"),            # the 1.12 client does not say which side
     "NUMPADPLUS": (0x6B, "Num +"), "NUMPADMINUS": (0x6D, "Num -"), "NUMPADMULTIPLY": (0x6A, "Num *"),
     "NUMPADDIVIDE": (0x6F, "Num /"), "NUMPADDECIMAL": (0x6E, "Num ."),
     "BUTTON3": _MOUSE[1], "MIDDLEBUTTON": _MOUSE[1], "BUTTON4": _MOUSE[3], "BUTTON5": _MOUSE[4],
@@ -129,6 +130,26 @@ def vk_from_wow(name: str) -> Optional[tuple]:
     return None
 
 
+MAX_KEYS = 3
+# In a combination either side of a modifier counts: the virtual keys Windows has for "Ctrl", "Alt" and "Shift", in the order they are written.
+_EITHER_SIDE = {0xA2: (0x11, "Ctrl"), 0xA3: (0x11, "Ctrl"), 0xA4: (0x12, "Alt"), 0xA5: (0x12, "Alt"), 0xA0: (0x10, "Shift"), 0xA1: (0x10, "Shift")}
+_MODIFIER_ORDER = (0x11, 0x12, 0x10)
+
+
+def combo(keys) -> Optional[tuple]:
+    """(virtual keys, "Ctrl + Shift + M") for keys held together, each a (virtual key, label) as the functions above give them.
+    None when one of them cannot be used, and for none or more than MAX_KEYS."""
+    keys = list(keys)
+    if not keys or None in keys:
+        return None
+    if len(keys) > 1:
+        keys = list(dict.fromkeys(_EITHER_SIDE.get(vk, (vk, label)) for vk, label in keys))
+        keys.sort(key=lambda k: _MODIFIER_ORDER.index(k[0]) if k[0] in _MODIFIER_ORDER else len(_MODIFIER_ORDER))
+    if len(keys) > MAX_KEYS:
+        return None
+    return [vk for vk, _ in keys], " + ".join(label for _, label in keys)
+
+
 def _windows_sampler() -> Callable[[int], bool]:
     import ctypes
     fn = ctypes.windll.user32.GetAsyncKeyState
@@ -138,17 +159,17 @@ def _windows_sampler() -> Callable[[int], bool]:
 
 
 class KeyPoller:
-    """Reports key down/up through ``on_change(bool)``.
+    """Reports the hotkey down/up through ``on_change(bool)``: down while every key of ``get_vks`` is held (never, when there is none).
 
     ``release_ms`` keeps transmitting briefly after release so the ends of words
     are not clipped. ``virtual`` is an extra "down" source (the in-window button).
     """
 
-    def __init__(self, get_vk: Callable[[], int], on_change: Callable[[bool], None],
+    def __init__(self, get_vks: Callable[[], Sequence[int]], on_change: Callable[[bool], None],
                  get_release_ms: Callable[[], int] = lambda: 200,
                  sampler: Optional[Callable[[int], bool]] = None,
                  clock: Callable[[], float] = time.monotonic, hz: float = 60.0):
-        self.get_vk, self.on_change, self.get_release_ms = get_vk, on_change, get_release_ms
+        self.get_vks, self.on_change, self.get_release_ms = get_vks, on_change, get_release_ms
         self.clock, self.interval = clock, 1.0 / hz
         self.sampler = sampler if sampler is not None else (_windows_sampler() if IS_WINDOWS else None)
         self.virtual = False
@@ -159,10 +180,10 @@ class KeyPoller:
     def sample(self) -> bool:
         now = self.clock()
         raw = self.virtual
-        vk = self.get_vk()
-        if not raw and vk and self.sampler is not None:
+        vks = self.get_vks()
+        if not raw and vks and self.sampler is not None:
             try:
-                raw = self.sampler(vk)
+                raw = all(self.sampler(vk) for vk in vks)
             except Exception:                    # noqa: BLE001
                 raw = False
         if raw:

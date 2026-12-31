@@ -34,7 +34,7 @@
 -- Whatever the text's alignment (centred, left, right), the icon goes just after the end of the words.
 --
 -- The icons on the unit frames are buttons: a click on another player's icon opens that player's settings (volume, mute, block); a click
--- on your own opens the EqVoice panel. (Nameplates are only drawn on, so a click there still targets the player.)
+-- on your own opens the EqVoice panel, and a right-click mutes and unmutes you (on the headphones: deafens and undeafens). (Nameplates are only drawn on, so a click there still targets the player.)
 --
 -- Overhead voice textures follow a native projected head-name point exposed by the ClassicAPI extension.
 -- No nameplate frame is enumerated, modified, enabled or required. Unit-frame icons remain unchanged.
@@ -151,7 +151,7 @@ end
 -- ----------------------------------------------------------------------- drawing
 
 -- An icon is one texture on `parent`; with `clickable` it is a small button holding that texture. A click on another player's icon opens
--- that player's settings; on your own (or one with no name) it opens the panel.
+-- that player's settings; on your own (or one with no name) it opens the panel, and a right-click turns what it shows on or off.
 function Icons.New(parent, size, clickable)
 	size = size or Icons.SIZE
 	local ic = { state = nil, size = size, who = nil, two = false }
@@ -161,7 +161,7 @@ function Icons.New(parent, size, clickable)
 		b:SetHeight(size)
 		if b.SetFrameLevel and parent.GetFrameLevel then b:SetFrameLevel((parent:GetFrameLevel() or 1) + 3) end
 		b:EnableMouse(true)
-		b:RegisterForClicks("LeftButtonUp")
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		ic.btn = b
 		ic.tex = b:CreateTexture(nil, "OVERLAY")
 		ic.tex:SetWidth(size)
@@ -170,7 +170,11 @@ function Icons.New(parent, size, clickable)
 		b:SetScript("OnClick", function()
 			pcall(function()
 				if not OV.Panel then return end
-				if ic.who and ic.who ~= OV.character and OV.Panel.OpenPlayer then OV.Panel.OpenPlayer(ic.who) else OV.Panel.Toggle() end
+				local mine = not ic.who or ic.who == OV.character
+				if arg1 == "RightButton" then
+					if mine then OV.Panel.ToggleIcon(Icons.OnHeadphones(ic)) end
+				elseif mine then OV.Panel.Toggle()
+				else OV.Panel.OpenPlayer(ic.who) end
 			end)
 		end)
 		b:Hide()
@@ -181,6 +185,15 @@ function Icons.New(parent, size, clickable)
 	end
 	ic.tex:Hide()
 	return ic
+end
+
+-- Is the mouse on the headphones? Of a pair they are the first picture.
+function Icons.OnHeadphones(ic)
+	local look = ic.state and Icons.LOOK[ic.state]
+	if not look or look.file ~= "VoiceDeafened.tga" then return false end
+	if not ic.two then return true end
+	local x, left, scale = GetCursorPosition(), ic.btn:GetLeft(), ic.btn:GetEffectiveScale()
+	return not (x and left and scale) or x / scale - left <= ic.size
 end
 
 function Icons.Set(ic, state)

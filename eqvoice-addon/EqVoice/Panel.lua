@@ -46,7 +46,8 @@ Panel.REMEMBER  = { mode = true, volume = true, input = true, gate = true, gated
 Panel.REPLAY_ORDER = { "micdev", "spkdev", "mode", "volume", "input", "spatial", "gate", "gatedb", "key" }
 Panel.SPATIAL_LABEL = { mono = "Mono", speakers = "Speakers", headphones = "Headphones" }
 Panel.SPATIAL_ORDER = { "headphones", "speakers", "mono" }
-Panel.CAPTURE_S = 10         -- seconds "press a key" waits
+Panel.CAPTURE_S = 10         -- seconds "press the keys" waits
+Panel.MAX_KEYS  = 3          -- keys held together, at most
 Panel.ART       = "Interface\\AddOns\\EqVoice\\"     -- Knob, Voice*, Icon* ... (.tga), drawn by tools/make_micro_art.py
 Panel.IND_W     = 26                                   -- the indicator: a rounded button in the panel's own theme (14 x 28 was too slim: about 26 x 30 now)
 Panel.IND_H     = 30
@@ -63,8 +64,9 @@ Panel.SETUP_STEPS = {
 Panel.pending     = {}       -- key -> { value, untilT }
 Panel.frame       = nil
 Panel.indicator   = nil
-Panel.capture     = nil      -- the invisible frame that listens for the next key
+Panel.capture     = nil      -- the invisible frame that listens for the new hotkey
 Panel.capturing   = false
+Panel.combo       = {}       -- the keys held so far, by the client's names, in the order they were pressed
 Panel.captureEnds = 0
 Panel.seenVersion = -1
 Panel.dirty       = true
@@ -161,8 +163,10 @@ function Panel.Model(now)
 	m.mt   = pick("mt", f.mt == "1", now)                                          -- the microphone test is running
 	m.gate = pick("gate", Panel.GATE_LABEL[f.gate or ""] and f.gate or "auto", now)
 	m.gdb  = pick("gdb", tonumber(f.gdb) or -48, now)
-	m.key  = (string.gsub(f.key or "F9", "_", " "))
+	m.bound = f.key ~= "none"                                                        -- there is a hotkey
+	m.key  = m.bound and (string.gsub(string.gsub(f.key or "F9", "_", " "), " %b()", "")) or "not set"            -- ("Mouse 4 (back)" is Mouse 4)
 	m.capturing = Panel.capturing and true or false
+	m.held = Panel.KeyLabel(Panel.combo)
 	m.dn   = pick("dn", f.dn ~= "0", now)                                        -- noise suppression (on unless the app says it is off)
 	m.tx, m.talk = (f.tx == "1"), (f.talk == "1")
 	m.near, m.conn = tonumber(f.near) or 0, tonumber(f.conn) or 0
@@ -317,8 +321,8 @@ local function differs(cmd, value, m)
 	elseif cmd == "spatial" then return f.sp ~= value
 	elseif cmd == "gate" then return f.gate ~= value
 	elseif cmd == "gatedb" then return tonumber(f.gdb) ~= tonumber(value)
-	elseif cmd == "key" then                                     -- the game says BUTTON4, the app calls it Mouse 4
-		local function plain(s) return (string.gsub(string.upper((string.gsub(s or "", "[_ ]", ""))), "^BUTTON", "MOUSE")) end
+	elseif cmd == "key" then                                     -- the game says BUTTON4 and CTRL SHIFT M, the app calls it Mouse 4 and Ctrl + Shift + M
+		local function plain(s) return (string.gsub(string.upper((string.gsub(string.gsub(s or "", "%b()", ""), "[_ +]", ""))), "BUTTON", "MOUSE")) end
 		return plain(f.key) ~= plain(value)
 	elseif cmd == "micdev" or cmd == "spkdev" then
 		local list = (cmd == "micdev") and m.devIn or m.devOut
@@ -395,9 +399,9 @@ function Panel.SetPlayerBlock(name, on)
 	return Panel.Command("pblock", string.lower(name) .. " " .. (on and "1" or "0"), "pb:" .. string.lower(name), on and true or false)
 end
 
--- How loud everyone is for you, 0..100 in steps of 5.
+-- How loud everyone is for you, 0..200% (100 = as they come).
 function Panel.SetVolume(v)
-	v = OV.clamp(math.floor(v + 0.5), 0, 100)
+	v = OV.clamp(math.floor(v + 0.5), 0, 200)
 	return Panel.Command("volume", string.format("%d", v), "vol", v)
 end
 
@@ -421,6 +425,12 @@ end
 function Panel.ToggleMute()
 	local m = Panel.Model(OV.Now())
 	return Panel.SetMute(not m.mute)
+end
+
+-- A right-click on one of your own voice icons: the headphones turn deafen on or off, any other picture the microphone.
+function Panel.ToggleIcon(headphones)
+	if headphones then return Panel.SetDeaf(not Panel.Model(OV.Now()).deaf) end
+	return Panel.ToggleMute()
 end
 
 -- The microphone setup: stay silent, talk, shout. The app times it; the overlay follows what the app reports.
@@ -474,9 +484,71 @@ function Panel.ShowName(name)
 	return string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
 end
 
--- "Change the key": listen for the next key (or mouse button 3, 4, 5) and hand it to the app, which turns it into the key it
--- watches. The game's own names for keys are sent as they are (F9, A, NUMPAD1, LSHIFT, BUTTON4 ...). Escape, a left or right
--- click, or ten seconds of nothing cancels.
+-- "Change the hotkey": the keys (or mouse buttons 3, 4, 5) held together, at most three, until one is let go. The app gets the client's own names for
+-- them ("F9", "CTRL SHIFT M", "BUTTON4") and turns them into the keys it watches. Escape takes the hotkey away ("none"); a left or right click, or
+-- ten seconds of nothing, cancels.
+local MODIFIERS = { { "CTRL", "Ctrl" }, { "ALT", "Alt" }, { "SHIFT", "Shift" } }                      -- in the order a combination is written
+
+-- "LSHIFT" or "SHIFT" -> 3, its place in MODIFIERS; nil for any other key.
+local function modifierOf(name)
+	for i = 1, 3 do
+		local mod = MODIFIERS[i][1]
+		if name == mod or name == "L" .. mod or name == "R" .. mod then return i end
+	end
+	return nil
+end
+
+local function modifierDown(i)
+	local fn = (i == 1 and IsControlKeyDown) or (i == 2 and IsAltKeyDown) or (i == 3 and IsShiftKeyDown)
+	return fn and fn() and true or false
+end
+
+-- The keys as they are bound: one stays as it was named; in a combination a modifier counts from either side and stands in front.
+local function bindingOf(names)
+	if table.getn(names) < 2 then return names end
+	local out = {}
+	for i = 1, 3 do
+		for j = 1, table.getn(names) do
+			if modifierOf(names[j]) == i then table.insert(out, MODIFIERS[i][1]); break end
+		end
+	end
+	for j = 1, table.getn(names) do
+		if not modifierOf(names[j]) then table.insert(out, names[j]) end
+	end
+	return out
+end
+
+-- "Ctrl + Shift + M"
+function Panel.KeyLabel(names)
+	local out, keys = {}, bindingOf(names)
+	for i = 1, table.getn(keys) do
+		local mod = modifierOf(keys[i])
+		out[i] = mod and MODIFIERS[mod][2] or keys[i]
+	end
+	return table.concat(out, " + ")
+end
+
+-- The game reads the keyboard too: what it has on these keys happens as well (a combination it has nothing on does what the key does alone).
+-- Returns the key and the name of what the game does with it, or nil.
+function Panel.GameUses(names)
+	if not GetBindingAction then return nil end
+	local with = ""
+	for _, i in ipairs({ 2, 1, 3 }) do                                                                    -- the client writes ALT-CTRL-SHIFT-M
+		for j = 1, table.getn(names) do
+			if modifierOf(names[j]) == i then with = with .. MODIFIERS[i][1] .. "-"; break end
+		end
+	end
+	for j = 1, table.getn(names) do
+		if not modifierOf(names[j]) then
+			local key = string.gsub(string.upper(names[j]), "^MIDDLEBUTTON$", "BUTTON3")
+			local action = GetBindingAction(with .. key)
+			if not action or action == "" then action = GetBindingAction(key) end
+			if action and action ~= "" then return key, getglobal("BINDING_NAME_" .. action) or action end
+		end
+	end
+	return nil
+end
+
 function Panel.CaptureKey()
 	if not OV.Status.Alive(OV.Now()) then
 		OV.Print("The EqVoice app is not running, so the key cannot be changed. It starts with the game: restart WoW.")
@@ -487,10 +559,12 @@ function Panel.CaptureKey()
 		OV.Print("The key listener could not be set up (" .. tostring(err) .. ").")
 		return false
 	end
-	Panel.capturing, Panel.captureEnds = true, OV.Now() + Panel.CAPTURE_S
+	Panel.capturing, Panel.captureEnds, Panel.combo = true, OV.Now() + Panel.CAPTURE_S, {}
+	Panel.modDown = { modifierDown(1), modifierDown(2), modifierDown(3) }
+	OV.Control.Send("keywait", "1")                                               -- the hotkey in force does nothing while a new one is pressed
 	Panel.capture:Show()
 	Panel.dirty = true
-	OV.Print("Press the key (or mouse button 3, 4 or 5) to use. Escape or a left or right click cancels.")
+	OV.Print("Hold the keys to use, up to three together (mouse buttons 3, 4 and 5 too), then let go. Esc: no hotkey. A click cancels.")
 	return true
 end
 
@@ -498,6 +572,7 @@ function Panel.StopCapture(why)
 	if not Panel.capturing then return end
 	Panel.capturing = false
 	if Panel.capture then Panel.capture:Hide() end
+	OV.Control.Send("keywait", "0")
 	Panel.dirty = true
 	if why then OV.Print(why) end
 end
@@ -506,12 +581,41 @@ end
 function Panel.OnCapturedKey(name)
 	if not Panel.capturing then return end
 	if name == nil or name == "" or name == "UNKNOWN" then return end
-	if name == "ESCAPE" or name == "LeftButton" or name == "RightButton" then
-		Panel.StopCapture("key not changed")
-		return
+	if name == "LeftButton" or name == "RightButton" then
+		Panel.StopCapture("hotkey not changed")
+	elseif name == "ESCAPE" then
+		Panel.StopCapture(nil)
+		if Panel.Command("key", "none") then OV.Print("hotkey removed: no key is set") end
+	else
+		local held, mod = Panel.combo, modifierOf(name)
+		for i = 1, table.getn(held) do                                                  -- a key that repeats, or the other Ctrl
+			if held[i] == name or (mod and modifierOf(held[i]) == mod) then return end
+		end
+		if table.getn(held) < Panel.MAX_KEYS then table.insert(held, name) end
+		Panel.dirty = true
 	end
+end
+
+-- One of the keys was let go: what was held together is the hotkey.
+function Panel.OnCaptureRelease()
+	if not Panel.capturing or table.getn(Panel.combo) == 0 then return end
+	local names = bindingOf(Panel.combo)
 	Panel.StopCapture(nil)
-	if Panel.Command("key", name) then OV.Print("key: " .. tostring(name) .. " (the app confirms it in the panel)") end
+	if not Panel.Command("key", table.concat(names, " ")) then return end
+	OV.Print("hotkey: " .. Panel.KeyLabel(names) .. " (the app confirms it in the panel)")
+	local key, action = Panel.GameUses(names)
+	if key then OV.Print("The game uses " .. key .. " too (" .. action .. "), so both will happen. The game's Key Bindings can change that.") end
+end
+
+-- Every frame while listening: the client may keep Ctrl, Alt and Shift to itself, so they are looked at as well.
+function Panel.CaptureModifiers()
+	for i = 1, 3 do
+		local down = modifierDown(i)
+		if down ~= Panel.modDown[i] then
+			Panel.modDown[i] = down
+			if down then Panel.OnCapturedKey(MODIFIERS[i][1]) else Panel.OnCaptureRelease() end
+		end
+	end
 end
 
 -- ------------------------------------------------------------------- drawing
@@ -1347,12 +1451,12 @@ function Panel.Build()
 	f.bMicDev = newDropdown(f, "EqVoicePanelMicDevice", "System default", 328, 128, -116, function() Panel.OpenPicker("in") end)
 	f.sIn, f.inText = sliderRow(f, "Input", "Boost", -152, 0, 200, 1, 56,
 		function(v) return string.format("%d%%", v) end, function(v) Panel.SetInput(v) end, { 24, 100, 128, 258, 394 })
-	f.bOpen = newButton(f, "EqVoicePanelOpenMic", "Open mic", 106, 24, -182, function() Panel.SetMode("open") end, 28)
-	f.bPtt = newButton(f, "EqVoicePanelPtt", "Push to talk", 118, 132, -182, function() Panel.SetMode("ptt") end, 28)
-	f.bKey = newButton(f, "EqVoicePanelKey", "Keybind: F9", 108, 258, -182, function()
-		if Panel.capturing then Panel.StopCapture("key not changed") else Panel.CaptureKey() end
+	f.bOpen = newButton(f, "EqVoicePanelOpenMic", "Open mic", 78, 24, -182, function() Panel.SetMode("open") end, 28)
+	f.bPtt = newButton(f, "EqVoicePanelPtt", "Push to talk", 96, 104, -182, function() Panel.SetMode("ptt") end, 28)
+	f.bKey = newButton(f, "EqVoicePanelKey", "Keybind: F9", 174, 202, -182, function()
+		if Panel.capturing then Panel.StopCapture("hotkey not changed") else Panel.CaptureKey() end
 	end, 28)
-	f.bSetup = newButton(f, "EqVoicePanelSetup", "Calibrate", 82, 374, -182, function() Panel.StartSetup() end, 28)
+	f.bSetup = newButton(f, "EqVoicePanelSetup", "Calibrate", 76, 380, -182, function() Panel.StartSetup() end, 28)
 
 	local sens = newText(f, "GameFontHighlightSmall", 24, -222, 260, 14)
 	sens:SetText("Input sensitivity")
@@ -1380,7 +1484,7 @@ function Panel.Build()
 	local lab2 = newText(f, "GameFontHighlightSmall", 24, -392, 100, 14)
 	lab2:SetText("Output device")
 	f.bSpkDev = newDropdown(f, "EqVoicePanelSpeakerDevice", "System default", 328, 128, -386, function() Panel.OpenPicker("out") end)
-	f.sVol, f.volText = sliderRow(f, "Volume", "Output volume", -424, 0, 100, 1, 56,
+	f.sVol, f.volText = sliderRow(f, "Volume", "Output volume", -424, 0, 200, 1, 56,
 		function(v) return string.format("%d%%", v) end, function(v) Panel.SetVolume(v) end, { 24, 100, 128, 258, 394 })
 	f.sVol.live = true
 	local lab3 = newText(f, "GameFontHighlightSmall", 24, -458, 100, 14)
@@ -1715,7 +1819,7 @@ function Panel.OpenPicker(kind)
 	Panel.Refresh()
 end
 
--- A frame over the whole screen that takes the next key press, and nothing else, while "change key" is waiting.
+-- A frame over the whole screen that takes the keys, and nothing else, while "change hotkey" is waiting.
 function Panel.BuildCapture()
 	if Panel.capture then return Panel.capture end
 	if not CreateFrame or not UIParent then return nil end
@@ -1726,6 +1830,9 @@ function Panel.BuildCapture()
 	c:EnableMouse(true)
 	c:SetScript("OnKeyDown", safe(function() Panel.OnCapturedKey(arg1) end))
 	c:SetScript("OnMouseDown", safe(function() Panel.OnCapturedKey(arg1) end))
+	c:SetScript("OnKeyUp", safe(function() Panel.OnCaptureRelease() end))
+	c:SetScript("OnMouseUp", safe(function() Panel.OnCaptureRelease() end))
+	c:SetScript("OnUpdate", safe(function() if Panel.capturing then Panel.CaptureModifiers() end end))
 	c:Hide()
 	Panel.capture = c
 	return c
@@ -1910,6 +2017,7 @@ function Panel.GateNote(m)
 	if not m.alive then return "", THEME.muted end
 	if m.deaf then return "Deafened: nothing is sent.", THEME.muted end
 	if m.mute then return "Muted: nothing is sent.", THEME.muted end
+	if m.mode == "ptt" and not m.bound then return "No push-to-talk key is set: nothing is sent.", PC.warn end
 	if m.gate == "off" then return "Sensitivity off: all sound is sent" .. (m.mode == "ptt" and (" while you hold " .. m.key .. ".") or "."), THEME.muted end
 	if not m.ghas then return "", THEME.muted end
 	if m.gopen then
@@ -1946,10 +2054,10 @@ local function applyModel(f, m)
 	setSelected(f.bDeaf, m.deaf, true)
 	-- the key: what it does depends on the mode (hold to talk, or press to mute and unmute)
 	if m.capturing then
-		buttonText(f.bKey, "Press a key...")
+		buttonText(f.bKey, m.held ~= "" and (m.held .. " ...") or "Press the keys...")
 		setSelected(f.bKey, true)
 	else
-		buttonText(f.bKey, "Keybind: " .. m.key)
+		buttonText(f.bKey, string.len(m.key) > 16 and m.key or ("Keybind: " .. m.key))              -- (a long combination has the button to itself)
 		setSelected(f.bKey, false)
 	end
 	setSelected(f.bDenoise, m.dn)
@@ -2039,7 +2147,7 @@ function Panel.BuildIndicator()
 	local s = OV.db and OV.db.ui and OV.db.ui.indicatorPos
 	if s and s.point then restorePos(b, "indicatorPos", "TOP", 0, -64) end        -- otherwise Panel.Dock places it
 	b:SetScript("OnClick", safe(function()
-		if arg1 == "RightButton" then Panel.ToggleMute() else Panel.Toggle() end
+		if arg1 == "RightButton" then Panel.ToggleIcon(this.glyphFile == "VoiceDeafened.tga") else Panel.Toggle() end
 	end))
 	b:SetScript("OnEnter", function() setEdge(this, THEME.accent) end)
 	b:SetScript("OnLeave", function() setEdge(this, this.edgec) end)
@@ -2219,7 +2327,9 @@ function Panel.Tick(now)
 	end
 	local okApp, errApp = pcall(Panel.CheckAppMissing, now)
 	if not okApp then fail(errApp) end
-	if Panel.capturing and now >= Panel.captureEnds then Panel.StopCapture("key not changed (no key was pressed)") end
+	if Panel.capturing and now >= Panel.captureEnds then
+		if table.getn(Panel.combo) > 0 then Panel.OnCaptureRelease() else Panel.StopCapture("hotkey not changed (no key was pressed)") end
+	end
 	for i = 1, table.getn(Panel.sliders) do                       -- a slider that has come to rest sends its value
 		local ok, err = pcall(Panel.sliders[i].Flush, now)
 		if not ok then fail(err) end
@@ -2281,13 +2391,13 @@ end
 local function helpText()
 	OV.Print("/vc  /eqvc  /eqvoice   open or close the voice panel")
 	OV.Print("/eqvc open     open mic: you transmit all the time (the key then mutes and unmutes)        /eqvc ptt   push to talk (hold the key)")
-	OV.Print("/eqvc mute, unmute, deafen, undeafen      /eqvc vol 0-100   how loud everyone is      /eqvc input 0-200   microphone boost")
+	OV.Print("/eqvc mute, unmute, deafen, undeafen      /eqvc vol 0-200   how loud everyone is      /eqvc input 0-200   microphone boost")
 	OV.Print("/eqvc setup   the whole first-time setup again      /eqvc calibrate   only the microphone calibration (silent, talk, shout)")
-	OV.Print("/eqvc mictest   hear your own microphone (nobody else does) until you run it again      /eqvc key   change the key")
+	OV.Print("/eqvc mictest   hear your own microphone (nobody else does) until you run it again      /eqvc key   change the hotkey (Esc: none)")
 	OV.Print("/eqvc sound mono, speakers or headphones   where voices are heard from      /eqvc overhead on or off   icons over players' heads")
 	OV.Print("/eqvc mute <name>, unmute <name>, mute target   add or take someone off your blocklist      /eqvc muted   list it      /eqvc blocklist   open it")
 	OV.Print("/eqvc gate auto, manual or off   the noise gate      /eqvc gate -50   the manual bar in dB (-80 very sensitive .. -20)")
-	OV.Print("/eqvc icons on or off   the little voice icons beside player names (click one on a unit frame to open this panel)")
+	OV.Print("/eqvc icons on or off   the little voice icons beside player names (on your own: click for this panel, right-click to mute or undeafen)")
 	OV.Print("/eqvc status   what the app says          /eqvc show or hide   the small indicator      /eqvc reset   put the windows back")
 end
 
@@ -2296,7 +2406,7 @@ local function printStatus()
 	local m = Panel.Model(now)
 	OV.Print(m.text)
 	if m.alive then
-		OV.Print(string.format("mic: %s (%s)   volume %d%%   boost %d%%   sound %s   noise gate %s%s   near %d, connected %d%s%s", m.mode == "open" and "open (key " .. m.key .. " mutes)" or ("push to talk, key " .. m.key),
+		OV.Print(string.format("mic: %s (%s)   volume %d%%   boost %d%%   sound %s   noise gate %s%s   near %d, connected %d%s%s", m.mode == "open" and (m.bound and "open (key " .. m.key .. " mutes)" or "open (no hotkey)") or ("push to talk, key " .. m.key),
 			m.mic, m.vol, m.input, m.sp, m.gate, m.gate == "manual" and string.format(" (%d dB)", m.gdb) or "", m.near, m.conn, m.mute and "   MUTED" or "", m.deaf and "   DEAFENED" or ""))
 	elseif m.hint then
 		OV.Print(m.hint)
@@ -2338,8 +2448,8 @@ function Panel.Slash(msg)
 	elseif cmd == "open" or cmd == "openmic" or cmd == "open-mic" then
 		if Panel.SetMode("open") then OV.Print("open mic: your microphone is live whenever you are not muted") end
 	elseif cmd == "ptt" or cmd == "push" then
-		local key = OV.Status.fields.key or "F9"
-		if Panel.SetMode("ptt") then OV.Print("push to talk: hold " .. string.gsub(key, "_", " ") .. " to speak") end
+		local m = Panel.Model(OV.Now())
+		if Panel.SetMode("ptt") then OV.Print(m.bound and ("push to talk: hold " .. m.key .. " to speak") or "push to talk: no key is set yet. /eqvc key sets one") end
 	elseif cmd == "mute" and w[2] then
 		local who, why = whoIs(w[2], rw[2])
 		if who then
@@ -2383,9 +2493,9 @@ function Panel.Slash(msg)
 	elseif cmd == "vol" or cmd == "volume" then
 		local v = tonumber(w[2] or "")
 		if v then
-			if Panel.SetVolume(v) then OV.Print("volume " .. string.format("%d", OV.clamp(math.floor(v + 0.5), 0, 100)) .. "%") end
+			if Panel.SetVolume(v) then OV.Print("volume " .. string.format("%d", OV.clamp(math.floor(v + 0.5), 0, 200)) .. "%") end
 		else
-			OV.Print("usage: /eqvc vol 0-100   (now " .. string.format("%d", Panel.Model(OV.Now()).vol) .. "%)")
+			OV.Print("usage: /eqvc vol 0-200   (now " .. string.format("%d", Panel.Model(OV.Now()).vol) .. "%)")
 		end
 	elseif cmd == "input" or cmd == "mic" then
 		local v = tonumber(w[2] or "")

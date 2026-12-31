@@ -450,6 +450,31 @@ def test_a_player_on_the_mute_list_is_not_played_and_comes_back_when_taken_off(t
     run(go(), 200)
 
 
+def test_200_percent_in_the_game_makes_other_players_louder_than_100(tmp_path, monkeypatch):
+    """The game's volume command, in a real engine: what leaves the voice chain at 200% is louder, not only the number."""
+    import wavs
+    monkeypatch.setenv("EQVOICE_FAKE_AUDIO_FILE", str(wavs.speech_wav(tmp_path / "speech.wav", seconds=20.0, level_db=-32)))
+
+    async def go():
+        async with Scene(tmp_path, ice_servers=[]) as sc:
+            a, b = await _two_real(sc, {"keyboard_filter": False}, {"auto_level": False, "boost": "off"})
+            sc.walk_to("Alice", "Bobby", 4)                                       # (full volume, so all of the 200% is the boost stage)
+            await until(lambda: (peer(b, "Alice") or {}).get("state") == "CONNECTED" and stat(b, "Alice", "vol") > 0.9, 40, "connected and heard")
+
+            async def loudness(percent):
+                b._apply_control([(1, "volume", str(percent))])
+                await until(lambda: abs(stat(b, "Alice", "boost") - percent / 100) < 0.1, 10, "the page plays at %d%%" % percent)
+                await asyncio.sleep(2.5)
+                got = []
+                for _ in range(40):
+                    got.append(stat(b, "Alice", "out")); await asyncio.sleep(0.25)
+                return sum(got) / len(got)
+            one, two = await loudness(100), await loudness(200)
+            print("\n[e2e] peak level out of the chain: %.4f at 100%%, %.4f at 200%%" % (one, two))
+            assert two > one * 1.6, "200%% is louder: %.4f, against %.4f" % (two, one)
+    run(go(), 200)
+
+
 @pytest.mark.parametrize("level_db, want", [(-48, "lift"), (-10, "ease")])
 def test_every_microphone_is_brought_to_about_the_same_level_on_the_listeners_side(tmp_path, monkeypatch, level_db, want):
     """A very quiet microphone is lifted and a very hot one eased down, within limits, once the listener has heard the speaker for a few seconds."""

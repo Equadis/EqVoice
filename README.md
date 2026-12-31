@@ -9,8 +9,8 @@
 - **Natural distance.** Full volume up close, fading smoothly with distance. A raised voice carries further, a quiet one less far.
 - **Directional sound.** Headphones put each voice to the left, right, front or back of you. Speakers and mono are there too.
 - **Clean voice.** Noise suppression, a keyboard-click filter, and a one-minute Calibrate that sets the sensitivity to your room.
-- **Open mic or push to talk.** One-key mute, deafen, and a microphone test.
-- **Control of who you hear.** Per-player volume, mute and block. Block is a mute and a deafen at once: you do not hear them and they do not hear you.
+- **Open mic or push to talk.** Mute with a hotkey of up to three keys (Ctrl + Shift + M, say) or a right-click on the microphone beside your name. Deafen, and a microphone test.
+- **Control of who you hear.** Volume up to 200% for everyone and for each player, mute and block. Block is a mute and a deafen at once: you do not hear them and they do not hear you.
 - **See who is talking.** A small icon above each EqVoice player and beside their name: speaking, speaking quietly, yelling, muted or deafened.
 - **Private.** Voice goes straight between players (a relay only steps in when a direct link cannot be made). Nothing is recorded.
 
