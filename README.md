@@ -16,7 +16,7 @@
 
 ## Easy install
 
-**With [EqUpdater](https://github.com/Equadis/EqUpdater):** open **Mods**, add **EqVoice**, done.
+**With [EqUpdater](https://github.com/Equadis/EqUpdater) 3.1 or later:** click the microphone beside **PLAY**, done.
 
 **Without it:** close WoW, download **EqVoice-Setup.exe** (button above) and open it. It finds your game, installs and says when it is ready.
 
@@ -24,7 +24,7 @@ Then start WoW the way you always do. **EqVoice starts with the game and closes 
 
 Windows may warn about an unknown program, because EqVoice is not code-signed. In the blue SmartScreen window choose **More info → Run anyway**. If your antivirus holds the file, allow it there; the source is all in this repository.
 
-Needs Windows 10 or 11 with Microsoft Edge (already there). To remove it: remove the mod in EqUpdater, or **Windows Settings → Apps → EqVoice**.
+Needs Windows 10 or 11 with Microsoft Edge (already there). To remove it: right-click the microphone in EqUpdater and choose **Uninstall**, or **Windows Settings → Apps → EqVoice**.
 
 ## Clean interface
 
@@ -40,7 +40,7 @@ One small panel in the game, with the look of EqUpdater: blue, bubbles, yellow f
 
 ## Something wrong?
 
-Restart WoW first: EqVoice starts with it. If the game says EqVoice is not running, check that your antivirus did not remove it, and add it again in EqUpdater.
+Restart WoW first: EqVoice starts with it. If the game says EqVoice is not running, check that your antivirus did not remove it, and install it again from EqUpdater.
 
 Still wrong? Join the [OctoWoW Discord](https://discord.gg/QtdNpKnU72), then in
 [this channel](https://discord.com/channels/1547014756463026197/1567260437102202880) DM or message **Equadis** with:
