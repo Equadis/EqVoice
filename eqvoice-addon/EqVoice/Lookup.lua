@@ -18,7 +18,6 @@
 --      the budget covers it anyway, and a stranger walking into view is then seen within about a second. (The cap is 2 s
 --      because the budget already bounds the cost; a longer wait would only delay finding a stranger.)
 -- Measured, not assumed: stats keep checked/loaded/missed per scan, totals, and scan timing, and
--- /ev diag lookupcost measures the frame-time effect of N lookups on this client.
 
 local OV = EqVoice
 local Lookup = {}
@@ -115,29 +114,14 @@ function Lookup.Scan(now)
 		end
 		checked = checked + 1
 		inf.looked = true
-		local d, why = checkOne(name)
+		local d = checkOne(name)
 		if d then
 			inf.dist, inf.seenAt, inf.loadedAt, inf.misses, inf.nextAt = d, now, now, 0, 0
 			loaded = loaded + 1
-			-- narrate changes only: first sight, then a new figure when it moved 3 yd and 2 s have passed
-			if inf.state ~= "loaded" then
-				OV.Trace(string.format("lookup %s: FOUND by exact name, %.1f yd", name, d))
-				inf.state, inf.tracedDist, inf.tracedAt = "loaded", d, now
-			elseif math.abs(d - inf.tracedDist) >= 3 and now - inf.tracedAt >= 2 then
-				OV.Trace(string.format("lookup %s: %.1f yd", name, d))
-				inf.tracedDist, inf.tracedAt = d, now
-			end
 		else
 			inf.misses = inf.misses + 1
 			inf.nextAt = now + backoff(inf.misses)
 			missed = missed + 1
-			if inf.state ~= "missing" then
-				-- a roster of hundreds would flood the chat with first misses; only say it for small rosters
-				if inf.state == "loaded" or Lookup.n <= 10 then
-					OV.Trace("lookup " .. name .. ": not available (" .. tostring(why) .. ")")
-				end
-				inf.state = "missing"
-			end
 		end
 	end
 
@@ -188,10 +172,5 @@ function Lookup.Scan(now)
 	end
 	st.lastScanAt = now
 	st.lastCost = OV.Now() - now          -- usually 0: the client clock only moves once a frame
-	if Lookup.n > 0 and now - (Lookup.tracedScanAt or -100) >= 10 then
-		Lookup.tracedScanAt = now
-		OV.Trace(string.format("scan: roster %d, last scan checked %d, found %d, not available %d, %d reported",
-			Lookup.n, checked, loaded, missed, nres))
-	end
 	return nres
 end

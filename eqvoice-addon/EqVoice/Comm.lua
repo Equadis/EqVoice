@@ -116,7 +116,6 @@ function Comm.SendRaw(prefix, text, chan)
 	if not ok then
 		Comm.stats.errors = Comm.stats.errors + 1
 		Comm.lastError = chan .. ": " .. tostring(err)
-		OV.Log("send error " .. Comm.lastError)
 		return false
 	end
 	return true
@@ -217,12 +216,9 @@ function Comm.OnAddon(prefix, text, dist, sender, now)
 	end
 	local res = OV.nearby:Hear(m, sender, dist, now, OV.GetLoc())
 	if res == "new" then
-		OV.Log("nearby + " .. m.sid .. " " .. tostring(sender) .. " via " .. tostring(dist))
 		Comm.OnNewPeer(now)
 	elseif res == "bye" or res == "left" then
-		OV.Log("nearby - " .. m.sid .. " " .. tostring(sender) .. " (" .. res .. ")")
 	elseif not OV.Nearby.IsAccepted(res) and res ~= "self" then
-		OV.Log("ignored " .. tostring(sender) .. " " .. res)
 	end
 	return res
 end

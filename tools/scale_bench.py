@@ -8,8 +8,8 @@ Measured here (no game needed):
   * desktop    time of one client tick (reading frames, matching readings to the roster, proximity reports, state) with that roster
   * bridge     size and decode time of the game's report frame with up to 200 nearby players
   * addon      LuaJIT timings of the same work the addon does with that roster (parse the file, one scan, build a frame): relative
-               cost only, the game's Lua 5.0 is several times slower, and the real cost of the lookups themselves can only be
-               measured in the game: /ev diag scale
+               cost only, the game's Lua 5.0 is several times slower, and the real cost of the lookups themselves is
+               not measured here
 
 The scheduling itself (how fast a stranger is found, lookups per second) is pinned by eqvoice-addon/tests/run.lua.
 """

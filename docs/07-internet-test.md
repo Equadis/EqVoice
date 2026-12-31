@@ -5,7 +5,7 @@ Goal: two people on two different PCs and networks install EqVoice, walk unrelat
 
 ## The verdict, in one line
 
-After a call connects, and again 5 seconds later with real statistics, each side writes **one line** to `logs\eqvoice.log`:
+After a call connects, and again 5 seconds later with real statistics, each side writes **one line** to its output:
 
 ```
 TRACE desktop webrtc_result name=Bobby result=DIRECT_STUN phase=settled pair=srflx>srflx proto=udp local_network=public remote_network=public
@@ -21,11 +21,11 @@ TRACE desktop webrtc_result name=Bobby result=DIRECT_STUN phase=settled pair=srf
 
 `pair=` is the selected ICE candidate pair (local type > remote type); `rtt_ms`, `jitter_ms`, `loss_in_pct` (what we lost of their audio) and
 `loss_out_pct` (what they lost of ours) are the numbers at that moment; `setup_ms` is the time from the call being started to it being up.
-`python tools\realtest.py report --friend <their zip>` prints both sides' verdicts together under **WebRTC result per call**.
+`python tools\realtest.py report` prints your side's verdict under **WebRTC result per call**; your friend's is in the log view of their EqVoice window.
 
 ## What the client now tells you
 
-Every attempt writes these `TRACE desktop` lines (log: `logs\eqvoice.log`; no real IP addresses unless `--show-ips`):
+Every attempt writes these `TRACE desktop` lines (on the console and in the window's log view; no real IP addresses unless `--show-ips`):
 
 | Line | Meaning |
 |---|---|
@@ -65,8 +65,8 @@ python tools\realtest.py run --tunnel --only <the character that will meet your 
 
 It starts the hub with a random join code, opens the tunnel, builds `dist\EqVoice-test-pack.zip` with that address and code inside, starts your client,
 and prints your connection lines live (`webrtc_result` among them). Send your friend the zip and the message below. The address works only while that window
-stays open; Ctrl+C ends the tunnel, the hub and your client, and prints the final checklist with your side's verdict. When the friend's **Save report** zip
-arrives: `python tools\realtest.py report --friend <zip>`.
+stays open; Ctrl+C ends the tunnel, the hub and your client, and prints the final checklist with your side's verdict. The friend's side is
+what they paste from **Copy diagnostics**.
 
 ## Reaching the test hub
 
@@ -96,10 +96,10 @@ Send `dist\EqVoice-test-pack.zip` (one file) and this message:
 >    Click it (or type /eqvc) for the voice panel.
 > 4. Walk up to **my character** (I'll tell you where; stay within 10 yards). Your microphone is open: just talk, and I will too. We should hear each other, both ways.
 > 5. Walk away from me in a straight line: my voice should stay full to about 30 yards, be quiet by 70 and gone by 85 (a shout stays full to about 45). Close up we should sound louder (twice as loud right next to each other), easing smoothly back to normal by 10 yards, with no sudden jump. Walk back: it returns.
-> 6. When done (or if anything failed): in the EqVoice window scroll down to Diagnostics, press **Save report**, and send me the zip it puts on your Desktop.
+> 6. When done (or if anything failed): in the EqVoice window scroll down to Diagnostics, press **Copy diagnostics**, and paste it to me.
 
 ## Reading the result
 
-`python tools\realtest.py report --friend <their zip>` merges their log with yours and prints the 20-step checklist; the lines to
-read first are `webrtc_path` and `webrtc_failed` in each side's log. Success is `path=direct-nat turn_used=no` on both sides with
+`python tools\realtest.py report` prints the 20-step checklist for your side; the lines to
+read first are `webrtc_path` and `webrtc_failed`, in your output and in the `log` part of the diagnostics your friend pasted. Success is `path=direct-nat turn_used=no` on both sides with
 `audio_rx RECEIVING` both ways.

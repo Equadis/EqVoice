@@ -4,6 +4,10 @@
 // src/Offsets.h, src/Game.cpp, src/target/SoftTargetIcon.cpp (GPL-3.0-or-later).
 // Only the 32-bit 1.12.1.5875 client is supported. No game data is written;
 // the one registration hook adds a read-only Lua projection function.
+//
+// It also starts the EqVoice program with the game: the game's mod loader calls Load() once in every game process, however
+// the game was started, and Load() starts the installed EqVoice.exe and tells it which game it belongs to. EqVoice closes
+// by itself when that game does. Nothing runs, and nothing is registered to run, while the game is closed.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winver.h>
@@ -11,8 +15,12 @@
 #include <cstdint>
 #include <cmath>
 #include <cstring>
+#include <string>
 #include <vector>
 static_assert(sizeof(void*) == 4, "Build Win32, not x64");
+#ifndef EQVOICE_INSTALL_KEY                    // (the tests build their own copy with a scratch key)
+#define EQVOICE_INSTALL_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EqVoice"
+#endif
 namespace {
 template<typename T> T fn(uintptr_t a) { return reinterpret_cast<T>(a); }
 template<typename T> T read(uintptr_t a) { return *reinterpret_cast<const T*>(a); }
@@ -22,6 +30,9 @@ Register original = nullptr;
 constexpr uintptr_t kRegister = 0x00704120;
 constexpr uintptr_t kResolve = 0x00515940;
 constexpr uintptr_t kProject = 0x0060F7F0;
+constexpr uintptr_t kNamePosition = 0x00608640;
+constexpr uintptr_t kCameraOffset = 0x65B8;         // world frame -> camera
+constexpr uintptr_t kCameraPosition = 0x08;         // camera -> float[3]
 constexpr uintptr_t kWorld = 0x00B4B2BC;
 constexpr uintptr_t kScale = 0x00832A44;
 constexpr uintptr_t kScriptScale = 0x007FFD68;
@@ -46,7 +57,7 @@ bool compatible() {
     if (info->dwFileVersionMS != MAKELONG(12, 1) ||
         info->dwFileVersionLS != MAKELONG(5875, 1)) return false;
     // Refuse addresses that do not map to committed executable/readable image pages.
-    for (uintptr_t a : {kRegister,kResolve,kProject,kWorld,kScale,kScriptScale,kAspect,kDivide,kIsString,kToString,kPushNumber,kPushNil}) {
+    for (uintptr_t a : {kRegister,kResolve,kProject,kNamePosition,kWorld,kScale,kScriptScale,kAspect,kDivide,kIsString,kToString,kPushNumber,kPushNil}) {
         MEMORY_BASIC_INFORMATION m{};
         if (!VirtualQuery(reinterpret_cast<void*>(a), &m, sizeof(m)) ||
             m.AllocationBase != exe || m.State != MEM_COMMIT ||
@@ -58,6 +69,17 @@ double coordinate(float a) {
     if (read<float>(kScale) == 0) return 0;
     float aspect = fn<float(__cdecl*)()>(kAspect)();
     return fn<double(__stdcall*)(float)>(kDivide)(aspect * read<float>(kScriptScale) * a);
+}
+// Yards from the camera to the unit's name, or a negative number when there is no camera.
+double cameraDistance(void* unit, void* world) {
+    void* camera = read<void*>(reinterpret_cast<uintptr_t>(world) + kCameraOffset);
+    if (!camera) return -1;
+    float name[3]{};
+    fn<void(__thiscall*)(void*,float*)>(kNamePosition)(unit, name);
+    const float* eye = reinterpret_cast<const float*>(reinterpret_cast<uintptr_t>(camera) + kCameraPosition);
+    double dx = name[0] - eye[0], dy = name[1] - eye[1], dz = name[2] - eye[2];
+    double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    return std::isfinite(d) ? d : -1;
 }
 int __fastcall point(void* L) {
     auto nil = fn<void(__fastcall*)(void*)>(kPushNil);
@@ -72,7 +94,26 @@ int __fastcall point(void* L) {
     if (!std::isfinite(x) || !std::isfinite(y)) { nil(L); return 1; }
     auto number = fn<void(__fastcall*)(void*,double)>(kPushNumber);
     number(L,x); number(L,y);
-    return 2;
+    double d = cameraDistance(unit, world);
+    if (d < 0) return 2;
+    number(L,d);
+    return 3;
+}
+// The installed program, from the entry its setup wrote in Settings > Apps. Not installed: nothing happens.
+DWORD WINAPI startProgram(LPVOID) {
+    wchar_t dir[MAX_PATH]{};
+    DWORD size = sizeof(dir);
+    if (RegGetValueW(HKEY_CURRENT_USER, EQVOICE_INSTALL_KEY, L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &size) != ERROR_SUCCESS || !dir[0])
+        return 1;
+    std::wstring exe = std::wstring(dir) + L"\\EqVoice.exe";
+    std::wstring command = L"\"" + exe + L"\" --game-pid " + std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), &command[0], nullptr, nullptr, FALSE, 0, nullptr, dir, &si, &pi)) return 1;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 0;
 }
 void __fastcall registerHook(const char* name, LuaFn callback) {
     original(name,callback);
@@ -83,6 +124,11 @@ void __fastcall registerHook(const char* name, LuaFn callback) {
 }
 }
 extern "C" DWORD Load() {
+    static bool started = false;
+    if (!started) {                            // before the checks below: voice does not depend on the overhead icon's hook
+        started = true;
+        if (HANDLE t = CreateThread(nullptr, 0, &startProgram, nullptr, 0, nullptr)) CloseHandle(t);   // the game does not wait for it
+    }
     static bool loaded = false;
     if (loaded) return 0;
     if (!GetModuleHandleW(L"ClassicAPI.dll") || !compatible()) return 1;

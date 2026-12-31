@@ -1,7 +1,9 @@
 """Draw the art for the EqVoice micro-bar button and write it into the addon folder as 32-bit TGA files.
 
     python tools/make_micro_art.py            writes eqvoice-addon/EqVoice/Micro{Up,Down}.tga and Voice{Speaking,Open,Known,Muted,Deafened}.tga (and the other pictures the panel draws)
-    python tools/make_micro_art.py --preview  also writes a PNG of them on a dark background (D:\\Octowow\\.eco-work\\tmp\\micro-preview.png)
+
+The panel's shapes and icons are those of EqUpdater's Bubbles skin: Round.tga and Ring.tga are the corners of every rounded box, Bubble.tga is a rising
+bubble, and the Icon*.tga are the launcher's line icons, drawn here from the same paths (equpdater/qtui/qml/EqUi/Glyphs.qml).
 
 The 1.12 client wants uncompressed TGA with power-of-two sides. The frame is 32x64 like the client's own micro-button art: the
 visible body is the lower 40 pixels and the top 18 are empty, so a 28x58 button lines up with the real ones. The glyph and the
@@ -14,6 +16,8 @@ The files are generated, small and checked in, so the game never needs Pillow; t
 """
 from __future__ import annotations
 
+import math
+import re
 import struct
 import sys
 from pathlib import Path
@@ -27,7 +31,25 @@ SS = 8                                                   # supersampling: drawn 
 ICONS = ROOT / "tools" / "art" / "voice-icons"
 VOICE = {"VoiceSpeaking.tga": "speaking", "VoiceOpen.tga": "open", "VoiceKnown.tga": "known", "VoiceMuted.tga": "muted", "VoiceDeafened.tga": "deafened"}
 # vol_high = speaking.png, vol_mid = open.png, vol_low = known.png (see addon Icons.lua)
-NAMES = ("MicroUp.tga", "MicroDown.tga", "Logo.tga", "RoundFill.tga", "Knob.tga", "VoiceX.tga", "IconClose.tga", "IconDown.tga", "IconLeft.tga", "IconRight.tga") + tuple(sorted(VOICE))
+# The launcher's line icons: 24 x 24 paths, stroke 2, round ends. The microphone is ours, in the same style (the launcher has none).
+def _o(x, y, r):
+    return "M%g %gA%g %g 0 1 1 %g %gA%g %g 0 1 1 %g %g" % (x + r, y, r, r, x - r, y, r, r, x + r, y)
+
+
+GLYPHS = {
+    "IconClose.tga": "M6 6L18 18M18 6L6 18",
+    "IconDown.tga": "M6 9L12 15L18 9",
+    "IconLeft.tga": "M15 6L9 12L15 18",
+    "IconRight.tga": "M9 6L15 12L9 18",
+    "IconCheck.tga": "M4.5 12.5L10 18L19.5 6.5",
+    "IconMic.tga": "M12 3.5A3 3 0 0 1 15 6.5L15 11.5A3 3 0 0 1 9 11.5L9 6.5A3 3 0 0 1 12 3.5ZM5.5 11.5A6.5 6.5 0 0 0 18.5 11.5M12 18L12 21M8.5 21L15.5 21",
+    "IconSound.tga": "M4 9.5L8 9.5L13 5L13 19L8 14.5L4 14.5ZM16.5 9C17.9 10.8 17.9 13.2 16.5 15",
+    "IconFriends.tga": _o(9, 8, 4) + "M2 20.5C2 12.8 16 12.8 16 20.5M16 4.4C20.4 5.2 20.4 10.8 16 11.6M19 14.6C21 15.7 22 17.6 22 20.5",
+    "IconChat.tga": "M4 4.5L20 4.5L20 16L11 16L6.5 20L6.5 16L4 16Z",
+    "IconSliders.tga": "M4 7L12.5 7M17.5 7L20 7M4 17L6.5 17M11.5 17L20 17" + _o(15, 7, 2.3) + _o(9, 17, 2.3),
+}
+SHAPES = ("Round.tga", "Ring.tga", "Bubble.tga", "Knob.tga")
+NAMES = ("MicroUp.tga", "MicroDown.tga", "Logo.tga", "VoiceX.tga") + SHAPES + tuple(sorted(GLYPHS)) + tuple(sorted(VOICE))
 
 
 def write_tga(img: Image.Image, path: Path) -> None:
@@ -131,68 +153,85 @@ def voice_x() -> Image.Image:
     return img
 
 
-def icon_close() -> Image.Image:
-    """A heavy cross with rounded ends (the window's close button), white, 16 x 16."""
-    big = Image.new("L", (16 * SS, 16 * SS), 0)
+def _arc(x0, y0, r, large, sweep, x1, y1) -> list:
+    """Points along an SVG circle arc (both radii are the same in every icon)."""
+    d = math.hypot(x1 - x0, y1 - y0)
+    r = max(r, d / 2)
+    h = math.sqrt(max(0.0, r * r - d * d / 4)) * (1 if large == sweep else -1)
+    cx, cy = (x0 + x1) / 2 + h * (y1 - y0) / d, (y0 + y1) / 2 - h * (x1 - x0) / d
+    a0, a1 = math.atan2(y0 - cy, x0 - cx), math.atan2(y1 - cy, x1 - cx)
+    if sweep and a1 <= a0:
+        a1 += 2 * math.pi
+    if not sweep and a1 >= a0:
+        a1 -= 2 * math.pi
+    return [(cx + r * math.cos(a0 + (a1 - a0) * i / 24), cy + r * math.sin(a0 + (a1 - a0) * i / 24)) for i in range(1, 25)]
+
+
+def strokes(path: str) -> list:
+    """The lines of an SVG path with absolute M, L, C, A and Z: lists of points."""
+    out, pts = [], []
+    for cmd, rest in re.findall(r"([MLCAZ])([^MLCAZ]*)", path):
+        n = [float(v) for v in rest.split()]
+        if cmd == "M":
+            pts = [(n[0], n[1])]
+            out.append(pts)
+        elif cmd == "L":
+            pts.append((n[0], n[1]))
+        elif cmd == "A":
+            pts += _arc(*pts[-1], n[0], n[3] == 1, n[4] == 1, n[5], n[6])
+        elif cmd == "C":
+            p = [pts[-1], (n[0], n[1]), (n[2], n[3]), (n[4], n[5])]
+            pts += [tuple(sum(w * q[k] for w, q in zip(((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3), p)) for k in (0, 1))
+                    for t in (i / 24 for i in range(1, 25))]
+        else:
+            pts.append(pts[0])
+    return out
+
+
+def white(mask: Image.Image, size: int) -> Image.Image:
+    img = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+    img.putalpha(mask.resize((size, size), Image.LANCZOS))
+    return img
+
+
+def glyph(path: str) -> Image.Image:
+    """One line icon, white, 32 x 32 (drawn at 12 to 22 in the game)."""
+    k = 32 * SS / 24.0
+    big = Image.new("L", (32 * SS, 32 * SS), 0)
     d = ImageDraw.Draw(big)
-    a, b, wd = 3.5 * SS, 12.5 * SS, int(2.6 * SS)
-    d.line([a, a, b, b], fill=255, width=wd)
-    d.line([a, b, b, a], fill=255, width=wd)
-    for p in ((a, a), (b, b), (a, b), (b, a)):
-        d.ellipse([p[0] - wd / 2, p[1] - wd / 2, p[0] + wd / 2, p[1] + wd / 2], fill=255)
-    img = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
-    img.putalpha(big.resize((16, 16), Image.LANCZOS))
-    return img
+    for pts in strokes(path):
+        pts = [(x * k, y * k) for x, y in pts]
+        d.line(pts, fill=255, width=int(2 * k), joint="curve")
+        for x, y in pts:
+            d.ellipse([x - k, y - k, x + k, y + k], fill=255)
+    return white(big, 32)
 
 
-def icon_side(right: bool) -> Image.Image:
-    """A solid triangle pointing left or right (the blocklist's page buttons), white, 16 x 16."""
-    big = Image.new("L", (16 * SS, 16 * SS), 0)
-    pts = [(5 * SS, 3 * SS), (5 * SS, 13 * SS), (12 * SS, 8 * SS)] if right else [(11 * SS, 3 * SS), (11 * SS, 13 * SS), (4 * SS, 8 * SS)]
-    ImageDraw.Draw(big).polygon(pts, fill=255)
-    img = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
-    img.putalpha(big.resize((16, 16), Image.LANCZOS))
-    return img
+def ring(width: float) -> Image.Image:
+    """A circle's outline, white, 32 x 32: four quarters of it are the corners of a card's edge, the whole of it is a bubble."""
+    big = Image.new("L", (32 * SS, 32 * SS), 0)
+    d = ImageDraw.Draw(big)
+    d.ellipse([0, 0, 32 * SS - 1, 32 * SS - 1], fill=255)
+    w = width * SS
+    d.ellipse([w, w, 32 * SS - 1 - w, 32 * SS - 1 - w], fill=0)
+    return white(big, 32)
 
 
-def icon_down() -> Image.Image:
-    """A solid triangle pointing down (the arrow of a choice box), white, 16 x 16."""
-    big = Image.new("L", (16 * SS, 16 * SS), 0)
-    ImageDraw.Draw(big).polygon([(3 * SS, 5 * SS), (13 * SS, 5 * SS), (8 * SS, 12 * SS)], fill=255)
-    img = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
-    img.putalpha(big.resize((16, 16), Image.LANCZOS))
-    return img
-
-
-def round_fill() -> Image.Image:
-    """16 x 16, white, with corners rounded at a radius of 8 (a pill at that size): the addon cuts it in nine to draw any rounded rectangle, tinted
-    with SetVertexColor. The 1.12 client cannot round a backdrop, so every panel, button and bar is made of these pieces."""
-    big = Image.new("L", (16 * SS, 16 * SS), 0)
-    ImageDraw.Draw(big).rounded_rectangle([0, 0, 16 * SS - 1, 16 * SS - 1], radius=8 * SS, fill=255)
-    a = big.resize((16, 16), Image.LANCZOS)
-    img = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
-    img.putalpha(a)
-    return img
-
-
-def knob() -> Image.Image:
-    """16 x 16, white: a disc that fills the square exactly (anti-aliased), the slider knob. Drawn on a square it is a perfect circle."""
-    big = Image.new("L", (16 * SS, 16 * SS), 0)
-    ImageDraw.Draw(big).ellipse([0, 0, 16 * SS - 1, 16 * SS - 1], fill=255)
-    img = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
-    img.putalpha(big.resize((16, 16), Image.LANCZOS))
-    return img
+def disc(size: int) -> Image.Image:
+    """A disc that fills its square exactly, white: the corners of every filled box, and the slider's knob."""
+    big = Image.new("L", (size * SS, size * SS), 0)
+    ImageDraw.Draw(big).ellipse([0, 0, size * SS - 1, size * SS - 1], fill=255)
+    return white(big, size)
 
 
 def make(out: Path = OUT) -> list:
     out.mkdir(parents=True, exist_ok=True)
     arts = {"MicroUp.tga": frame(False), "MicroDown.tga": frame(True)}
     arts.update({tga: voice_icon(png) for tga, png in VOICE.items()})
-    arts["RoundFill.tga"] = round_fill()
-    arts["Knob.tga"] = knob()
+    arts.update({tga: glyph(path) for tga, path in GLYPHS.items()})
+    arts["Knob.tga"], arts["Round.tga"] = disc(16), disc(32)
+    arts["Ring.tga"], arts["Bubble.tga"] = ring(32 / 24.0), ring(2)                 # a card's corner is 12 pixels: its edge comes out one pixel wide
     arts["VoiceX.tga"] = voice_x()
-    arts["IconClose.tga"], arts["IconDown.tga"] = icon_close(), icon_down()
-    arts["IconLeft.tga"], arts["IconRight.tga"] = icon_side(False), icon_side(True)
     arts["Logo.tga"] = Image.open(ICONS.parent / "eqvoice-logo.png").convert("RGBA").resize((64, 64), Image.LANCZOS)      # the panel's header: EqUpdater's icon
     for name, img in arts.items():
         write_tga(img, out / name)

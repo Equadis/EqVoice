@@ -84,7 +84,8 @@ def test_the_real_procedure_with_simulated_games(tmp_path):
                     "--signalling", "ws://127.0.0.1:%d/ws" % hub_port, "--source", "sim", "--sim-world", str(world_path),
                     "--sim-character", name, "--sim-folder", str(game_dir), "--character", name,
                     "--headless", "--fake-media", "--mute-audio", "--log-level", "INFO"]
-            procs.append(subprocess.Popen(args, cwd=str(ROOT / "eqvoice-client"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            with open(tmp_path / ("client-%s.out" % name), "w", encoding="utf-8") as out:
+                procs.append(subprocess.Popen(args, cwd=str(ROOT / "eqvoice-client"), stdout=out, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONIOENCODING="utf-8")))
             clients[name] = (port, home)
 
         def state(name):
@@ -135,7 +136,7 @@ def test_the_real_procedure_with_simulated_games(tmp_path):
         time.sleep(1.0)
         assert not browser.profile_pids(tmp_path), "the rehearsal left a media engine running"
 
-    clients_loaded, hub = pipeline_report.load(["Alice=%s" % (tmp_path / "home-alice"), "Bobby=%s" % (tmp_path / "home-bobby")],
+    clients_loaded, hub = pipeline_report.load(["Alice=%s" % (tmp_path / "client-Alice.out"), "Bobby=%s" % (tmp_path / "client-Bobby.out")],
                                                str(tmp_path / "hub.log"))
     steps = pipeline_report.evaluate(clients_loaded, hub)
     report = pipeline_report.render(steps)

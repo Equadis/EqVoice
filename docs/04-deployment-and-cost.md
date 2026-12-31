@@ -140,7 +140,7 @@ Windows-only for now.
 
 * addon: copy the `EqVoice` folder; version in the `.toc`; each file format carries its version in its first
   field (`OVI1`, `BF2`, signalling `v: 2`), so mismatched versions refuse each other instead of mis-parsing
-* client: the bundle folder; `--help` lists everything; config and logs in `%APPDATA%\EqVoice`; it removes its
+* client: the bundle folder; `--help` lists everything; settings in `%APPDATA%\EqVoice`, no logs; it removes its
   roster file from the game folder when it quits
 * hub: the Python package or the Worker; no state on disk, restart at will (clients reconnect and re-register
   within the 30 s lease, keeping their names)

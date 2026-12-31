@@ -7,8 +7,11 @@
 What goes inside: the client (Python and aiohttp), the window's files, the addon. What does not: Edge or Chrome (Windows has Edge)
 and ClassicAPI (it comes with the OctoWoW client). PyInstaller does the packing; build files go to build/ (ignored by git).
 
+The installer (tools/build_installer.py) carries the program as a plain folder instead (``onefile=False``): a one-file exe unpacks itself into the
+temporary folder at every start, which is slower and is what antivirus programs like least. Nothing is compressed with UPX, for the same reason.
+
 Windows SmartScreen will say "unknown publisher" on a first run: the exe is not code-signed (that costs money). docs/11 says what
-players should click. Sending the exe inside a zip avoids the blocks some mail and chat programs put on bare .exe files.
+players should click.
 """
 from __future__ import annotations
 
@@ -34,10 +37,10 @@ VERSION_TEMPLATE = """VSVersionInfo(
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'EqVoice'),
-      StringStruct('FileDescription', 'EqVoice - proximity voice chat for OctoWoW'),
+      StringStruct('FileDescription', '{what}'),
       StringStruct('FileVersion', '{v}'),
-      StringStruct('InternalName', 'EqVoice'),
-      StringStruct('OriginalFilename', 'EqVoice.exe'),
+      StringStruct('InternalName', '{name}'),
+      StringStruct('OriginalFilename', '{name}.exe'),
       StringStruct('ProductName', 'EqVoice'),
       StringStruct('ProductVersion', '{v}')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
@@ -61,9 +64,11 @@ def sha256(p: Path) -> str:
 
 
 def build(out: Path, hub_url: str = "", join_code: str = "", name: str = "EqVoice", clean: bool = True, entry: Path = None,
-          extra_data: tuple = (), window_data: bool = True) -> Path:
+          extra_data: tuple = (), window_data: bool = True, onefile: bool = True, what: str = "EqVoice - proximity voice chat for OctoWoW",
+          excludes: tuple = tuple(EXCLUDES)) -> Path:
     """``entry``: the script PyInstaller starts from (eqvoice_gui.py, the program; eqvoice_setup.py, the installer). ``extra_data``: (source, folder inside) pairs.
-    ``window_data`` False leaves the window's files and the voice hub out (the installer has no window)."""
+    ``window_data`` False leaves the window's files out (the installer has its own window). ``onefile`` False makes a folder, <out>/<name>/, with
+    the exe and its parts in it. Returns the exe."""
     work = ROOT / "build" / "pyi"
     stage = ROOT / "build" / "exe-staging"
     if stage.exists():
@@ -72,9 +77,9 @@ def build(out: Path, hub_url: str = "", join_code: str = "", name: str = "EqVoic
     work.mkdir(parents=True, exist_ok=True)
     v = client_version()
     parts = (v.split(".") + ["0", "0", "0"])[:3]
-    (stage / "version.txt").write_text(VERSION_TEMPLATE.format(a=parts[0], b=parts[1], c=parts[2], v=v), encoding="utf-8")
+    (stage / "version.txt").write_text(VERSION_TEMPLATE.format(a=parts[0], b=parts[1], c=parts[2], v=v, name=name, what=what), encoding="utf-8")
     sep = ";" if sys.platform == "win32" else ":"
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--noconsole", "--name", name,
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile" if onefile else "--onedir", "--noconsole", "--noupx", "--name", name,
            "--distpath", str(out), "--workpath", str(work), "--specpath", str(work), "--paths", str(CLIENT),
            "--paths", str(SIGNALLING), "--collect-submodules", "eqvoice_signalling",
            "--version-file", str(stage / "version.txt"), "--collect-submodules", "eqvoice_client"]
@@ -97,7 +102,7 @@ def build(out: Path, hub_url: str = "", join_code: str = "", name: str = "EqVoic
     if hub_url:
         (stage / "hub.txt").write_text((hub_url + " " + join_code).strip() + "\n", encoding="utf-8")
         cmd += ["--add-data", "%s%s." % (stage / "hub.txt", sep)]
-    for m in EXCLUDES:
+    for m in excludes:
         cmd += ["--exclude-module", m]
     if clean:
         cmd.append("--clean")
@@ -112,7 +117,7 @@ def build(out: Path, hub_url: str = "", join_code: str = "", name: str = "EqVoic
     if r.returncode != 0:
         print((r.stdout + r.stderr)[-4000:])
         raise SystemExit("PyInstaller failed (see above)")
-    exe = Path(out) / (name + (".exe" if sys.platform == "win32" else ""))
+    exe = (Path(out) if onefile else Path(out) / name) / (name + (".exe" if sys.platform == "win32" else ""))
     if not exe.exists():
         raise SystemExit("PyInstaller finished but %s is missing" % exe)
     print("built %s  %.1f MB  in %.0f s" % (exe, exe.stat().st_size / 1e6, time.time() - t0))

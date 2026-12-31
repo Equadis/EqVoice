@@ -36,17 +36,15 @@ DEFAULTS = {
         "input": "",
         "output": "",
         "mode": "open",           # open | ptt: open mic is the default (switch in the game with /eqvc, or in this window)
-        "ptt_code": "F9",         # physical key (KeyboardEvent.code); resolved through your keyboard layout
-        "ptt_vk": 0,              # Windows virtual key; derived from ptt_code at start, or a mouse button
-        "ptt_label": "F9",
-        "whisper_vk": 0,          # the key held to whisper (speak at half range, like Simple Voice Chat's whisper); 0 = none
-        "whisper_label": "",
+        "ptt_code": "F9",         # the hotkey as physical keys (KeyboardEvent.code, joined with "+"); resolved through your keyboard layout at start
+        "ptt_vks": [],            # Windows virtual keys, 1 to 3 held together; from ptt_code at start, or as the game or a mouse button gave them
+        "ptt_label": "F9",        # "Ctrl + Shift + M"; no code, no keys and "" here: no hotkey
         "denoise": True,          # RNNoise noise suppression on the microphone (a neural network that takes breathing, fans and keyboards out of the voice)
         "ptt_release_ms": 200,
         "processing": True,       # echo cancellation, noise suppression, auto gain (turn off to debug)
         "muted": False,
         "deafened": False,
-        "master_volume": 1.0,     # 0..1 on top of the per-player volumes; set from the game panel or this window
+        "master_volume": 1.0,     # 0..2 on top of the per-player volumes; set from the game panel or this window
         "input_gain": 1.0,        # how loud your microphone is before anything else touches it: 0 .. 2.0 (1.0 = as the microphone gives it); the setup may move it
         "calibrated": False,      # the microphone setup (silence, a normal voice, a raised voice) has been run and has set the noise gate
         "max_bitrate_kbps": 24,   # cap on the voice you send and ask for, 8..64 (0 = the browser's own default, about 32)
@@ -114,13 +112,13 @@ DEFAULTS = {
         "tray_only": True,        # ... and, with that icon, has no taskbar button: the voice engine runs in a window nobody sees, and the real window opens from the tray (false: one window, with its button, as before)
     },
     "diagnostics": {
-        "log_ips": False,         # put real IP addresses in the logs (default: only their kind: private, public, cgnat ...)
+        "log_ips": False,         # show real IP addresses in the developer page's log (default: only their kind: private, public, cgnat ...)
     },
     "ux": {
         "welcomed": False,        # the one-time "here is what to do in the game" message of EqVoice.exe has been shown
     },
     "log_level": "INFO",
-    "config_version": 6,
+    "config_version": 7,
 }
 
 # Version 2 made open mic the default and F9 the push-to-talk key. A saved file from before that still says "ptt" with the
@@ -167,6 +165,12 @@ def _migrate(data: dict, saved_version: int) -> None:
         a = data.get("audio")
         if isinstance(a, dict) and a.get("boost") == "normal":
             a["boost"] = "off"
+    if saved_version < 7:                              # one key became up to three held together
+        a = data.get("audio")
+        if isinstance(a, dict):
+            vk = a.pop("ptt_vk", 0)
+            if vk and not a.get("ptt_code"):
+                a["ptt_vks"] = [int(vk)]
     data["config_version"] = DEFAULTS["config_version"]
 
 
@@ -199,7 +203,7 @@ def _merge(base, over):
     return base
 
 
-# The product was called OctoVoice before it was EqVoice. Its data folder (settings, the voice server's address, this PC's identity, logs) is
+# The product was called OctoVoice before it was EqVoice. Its data folder (settings, the voice server's address, this PC's identity) is
 # carried over to the new name once, so nobody has to set up again.
 LEGACY_HOME_NAME = "OctoVoice"
 
@@ -230,6 +234,30 @@ def migrate_legacy_home(old: Path, new: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+OLD_LOG_FILES = ("eqvoice.log*", "octovoice.log*", "console.txt", "console.old.txt", "crash.txt", "netcheck.txt")
+
+
+def remove_old_logs(base: Path) -> int:
+    """EqVoice writes no logs. Earlier versions kept them in ``logs`` in the data folder (and in the folder of each second copy): take those files
+    away, and the folder when nothing else is in it. Returns how many bytes that gave back."""
+    freed = 0
+    for folder in [Path(base) / "logs"] + sorted(Path(base).glob("copy-*/logs")):
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        for f in {f for pattern in OLD_LOG_FILES for f in folder.glob(pattern)}:
+            try:
+                size = f.stat().st_size
+                f.unlink()
+                freed += size
+            except OSError:
+                pass
+        try:
+            folder.rmdir()
+        except OSError:                              # something of the player's own is in it, or a file is still open
+            pass
+    return freed
 
 
 class Config(Section):

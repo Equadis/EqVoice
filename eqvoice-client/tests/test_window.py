@@ -1,7 +1,9 @@
 """The window (ui/index.html + ui/app.js) in a real headless browser, with a stand-in for the connection to the app: the controls show what
 the app says, and what the player does with them is sent back as the commands the app understands."""
+import base64
 import json
 import re
+import sys
 
 import pytest
 
@@ -110,8 +112,8 @@ def test_the_icons_sit_right_of_the_name_and_are_not_redrawn_while_nothing_chang
 
 def test_the_window_serves_the_five_icon_pictures_and_nothing_else_by_that_name():
     from eqvoice_client.app import VOICE_PICTURES
-    assert sorted(set(VOICE_PICTURES) - {"eqvoice-icon.png"}) == sorted(p.name for p in UI.glob("voice-*.png")),         "every voice picture in the window folder is served, and only those (and the window's own icon, below)"
-    assert "eqvoice-icon.png" in VOICE_PICTURES and (UI / "eqvoice-icon.png").exists(), "and the window's own icon"
+    assert sorted(set(VOICE_PICTURES) - {"eqvoice-icon.png", "ocean.webp"}) == sorted(p.name for p in UI.glob("voice-*.png")),         "every voice picture in the window folder is served, and only those (and the window's own icon, below)"
+    assert all(n in VOICE_PICTURES and (UI / n).exists() for n in ("eqvoice-icon.png", "ocean.webp")), "and the window's own icon and background"
 
 
 def test_the_noise_gate_rows_follow_the_mode():
@@ -170,14 +172,107 @@ def test_changing_the_key_in_the_window_still_sends_what_was_pressed():
     out = run("""
       setTimeout(() => {
         feed(STATE);
-        document.getElementById('btn-key').click();
-        const shown = document.getElementById('btn-key').textContent;
-        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F10', key: 'F10', bubbles: true }));
-        done({ shown, sent: window.__sent.filter((m) => m.t === 'ui') });
+        const key = document.getElementById('btn-key');
+        const keys = (type, ...list) => list.forEach(([code, k]) => window.dispatchEvent(new KeyboardEvent(type, { code, key: k, bubbles: true })));
+        const mouse = (type, button) => document.body.dispatchEvent(new MouseEvent(type, { button, bubbles: true }));
+        const C = ['ControlLeft', 'Control'], S = ['ShiftLeft', 'Shift'], A = ['AltLeft', 'Alt'], M = ['KeyM', 'M'], F10 = ['F10', 'F10'];
+        const bound = [];
+        const ask = (act) => { window.__sent.length = 0; key.click(); act(); bound.push(window.__sent.filter((m) => m.cmd === 'ptt_key').map((m) => m.keys)); };
+        key.click(); feed(STATE);
+        const shown = key.textContent;
+        ask(() => { keys('keydown', F10, F10); });                                    // held (and repeating): nothing yet
+        const sleeps = window.__sent.filter((m) => m.cmd === 'key_capture').map((m) => m.value);
+        ask(() => { keys('keydown', F10); keys('keyup', F10); });
+        const wakes = window.__sent.filter((m) => m.cmd === 'key_capture').map((m) => m.value);
+        ask(() => { keys('keydown', C, S, M); keys('keyup', M, S, C); });
+        ask(() => { keys('keydown', C, S, A, M); keys('keyup', M); });                // a fourth is not taken
+        ask(() => { keys('keydown', C); mouse('mousedown', 3); mouse('mouseup', 3); });
+        ask(() => { keys('keydown', ['Escape', 'Escape']); keys('keyup', ['Escape', 'Escape']); });
+        const none = JSON.parse(JSON.stringify(STATE)); none.voice.ptt_label = ''; feed(none);
+        done({ shown, sleeps, wakes, bound, none: key.textContent });
       }, 50);
     """)
-    assert "press a key" in out["shown"]
-    assert out["sent"] == [{"t": "ui", "cmd": "ptt_key", "code": "F10", "key": "F10"}]
+    ctrl, shift, alt = {"code": "ControlLeft", "key": "Control"}, {"code": "ShiftLeft", "key": "Shift"}, {"code": "AltLeft", "key": "Alt"}
+    assert "up to 3 keys" in out["shown"], "a status update does not take the question away: %r" % out["shown"]
+    assert out["sleeps"] == [True] and out["wakes"] == [True, False], "the hotkey in force sleeps while a new one is pressed"
+    assert out["bound"] == [[], [[{"code": "F10", "key": "F10"}]], [[ctrl, shift, {"code": "KeyM", "key": "M"}]], [[ctrl, shift, alt]], [[ctrl, {"button": 3}]], [[]]]
+    assert out["none"] == "Not set"
+
+
+# Everything the page plays is noted: what reaches the speakers from an audio context, and any <audio> element that really starts.
+LISTEN = """
+window.__heard = { peak: 0, elements: 0 };
+const plug = AudioNode.prototype.connect;
+AudioNode.prototype.connect = function (to, ...rest) {
+  if (to instanceof AudioDestinationNode) {
+    const an = this.context.createAnalyser(), b = new Float32Array(an.fftSize);
+    plug.call(this, an);
+    const t = setInterval(() => { an.getFloatTimeDomainData(b); for (const v of b) window.__heard.peak = Math.max(window.__heard.peak, Math.abs(v)); }, 10);
+    setTimeout(() => clearInterval(t), 2000);
+  }
+  return plug.call(this, to, ...rest);
+};
+document.addEventListener('playing', () => { window.__heard.elements += 1; }, true);
+const NewAudio = window.Audio;
+window.Audio = function (...a) { const el = new NewAudio(...a); el.addEventListener('playing', () => { window.__heard.elements += 1; }); return el; };
+const heard = async (what) => { window.__heard.peak = 0; window.__heard.elements = 0; await media.handle(what); await new Promise((r) => setTimeout(r, 1500)); return window.__heard.peak > 0.05 || window.__heard.elements > 0; };
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="needs a Windows desktop")
+def test_the_mute_and_deafen_blips_sound_in_the_hidden_engine_window_before_any_voice_has():
+    """The engine's window is hidden from the start, and the first thing it plays may well be the blip of the mute key."""
+    out = edgeharness.run_hidden(window_page(LISTEN + """
+      (async () => {
+        while (document.visibilityState !== 'hidden') await new Promise((r) => setTimeout(r, 50));
+        const out = {};
+        for (const kind of ['mute', 'unmute', 'deafen', 'undeafen']) out[kind] = await heard({ cmd: 'cue', kind });
+        media.outputId = 'speakers that were unplugged';
+        out.gone = await heard({ cmd: 'cue', kind: 'mute' });
+        done(out);
+      })();
+    """))
+    assert out == {"mute": True, "unmute": True, "deafen": True, "undeafen": True, "gone": True}
+
+
+def test_twice_the_volume_is_twice_as_loud_out_of_the_voice_chain(tmp_path):
+    """An ordinary voice (28 dB below full) through the page's own chain, at the gain that 100% and 200% give it, and at 200% of a player at 200%."""
+    import wavs
+    wavs.speech_wav(tmp_path / "speech.wav", seconds=5.0, level_db=-28)
+    out = run("""
+      (async () => {
+        const raw = Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)).buffer;
+        const ctx = new AudioContext(), voice = await ctx.decodeAudioData(raw), db = {};
+        for (const master of [1, 2]) {
+          await media.handle({ cmd: 'master', value: master });
+          const from = ctx.createMediaStreamDestination(), src = ctx.createBufferSource(), p = { stream: from.stream };
+          src.buffer = voice; src.connect(from);
+          media.buildFx(p, ctx); p.fx.boost.gain.value = Math.max(1, media.master);
+          const rec = ctx.createScriptProcessor(4096, 2, 1); p.fx.out.connect(rec); rec.connect(ctx.destination);
+          let sum = 0, n = 0;
+          rec.onaudioprocess = (e) => { for (const v of e.inputBuffer.getChannelData(0)) { sum += v * v; n += 1; } };
+          src.start(); await new Promise((r) => { src.onended = r; });
+          db[master] = 10 * Math.log10(sum / n);
+        }
+        done(db);
+      })();
+    """ % base64.b64encode((tmp_path / "speech.wav").read_bytes()).decode())
+    assert 4.5 < out["2"] - out["1"] < 6.5, "about 6 dB more: %r" % out
+
+
+def test_everyone_and_each_player_can_be_turned_up_to_200_percent_in_the_window():
+    out = run("""
+      setTimeout(() => {
+        const s = JSON.parse(JSON.stringify(STATE)); s.voice.master = 2; feed(s);
+        const all = document.getElementById('master-vol'), one = document.querySelector('tr[data-sid="S-Alice"] input[type=range]');
+        const shown = all.value;
+        all.value = 180; all.dispatchEvent(new Event('input', { bubbles: true })); all.dispatchEvent(new Event('change', { bubbles: true }));
+        one.value = 190; one.dispatchEvent(new Event('input', { bubbles: true }));
+        done({ shown, sent: window.__sent.filter((m) => m.t === 'ui').map((m) => [m.cmd, m.value]) });
+      }, 50);
+    """)
+    assert out["shown"] == "200"
+    assert ["master_volume", 1.8] in out["sent"] and ["peer_volume", 1.9] in out["sent"], out["sent"]
 
 
 def test_the_page_follows_distance_readings_smoothly_so_the_volume_never_steps():

@@ -5,7 +5,7 @@
 local Stub = {}
 
 Stub.root = nil           -- set by run.lua: path to eqvoice-addon/EqVoice
-Stub.files = { "Util", "Proto", "Nearby", "Frame", "Scan", "Inbox", "Lookup", "Direction", "Bridge", "Comm", "Status", "Control", "Panel", "Wizard", "Icons", "Diag", "Calibrate", "Core" }
+Stub.files = { "Util", "Proto", "Nearby", "Frame", "Scan", "Inbox", "Lookup", "Direction", "Bridge", "Comm", "Status", "Control", "Panel", "Wizard", "Icons", "Core" }
 
 local function reset()
 	Stub.now = 1000
@@ -27,7 +27,8 @@ local function reset()
 	Stub.fileError = nil
 	Stub.fileLast = nil
 	Stub.fs = {}                  -- fake game-folder files, by name
-	Stub.shift = false            -- is Shift held (IsShiftKeyDown)
+	Stub.shift, Stub.ctrl, Stub.alt = false, false, false     -- is Shift held (IsShiftKeyDown), Ctrl, Alt
+	Stub.bindings = {}            -- the game's own key bindings: "SHIFT-M" -> action
 	Stub.noSlider = nil           -- true: CreateFrame("Slider") fails, as on a client without one
 end
 
@@ -38,6 +39,7 @@ local function newTexture()
 	local t = { r = 0, g = 0, b = 0, a = 0, shown = true }
 	function t:SetTexture(path) self.path = path end
 	function t:SetVertexColor(r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a end
+	function t:SetGradientAlpha(o, r1, g1, b1, a1, r2, g2, b2, a2) self.grad = { r1, g1, b1, r2, g2, b2 }; self.a = a1 end
 	function t:SetAlpha(a) self.alpha = a end
 	function t:SetTexCoord(l, r, tp, b) self.tc = { l, r, tp, b } end
 	function t:SetWidth(w) self.w = w end
@@ -195,8 +197,11 @@ local function newFrame(name, kind, parent, template)
 	function f:GetRight() return self.layout and (self.layout[3] / self:GetEffectiveScale()) or nil end
 	function f:GetLeft() return self.layout and (self.layout[1] / self:GetEffectiveScale()) or nil end
 	function f:GetBottom() return self.layout and (self.layout[2] / self:GetEffectiveScale()) or nil end
-	function f:CreateTexture()
+	function f:CreateTexture(n, layer)
 		local t = newTexture()
+		t.layer = layer
+		local owner = self
+		function t:GetParent() return owner end
 		self.textures[table.getn(self.textures) + 1] = t
 		return t
 	end
@@ -258,6 +263,9 @@ function Stub.Boot(opts)
 	for i = 1, table.getn(Stub.MICRO_NAMES) do _G[Stub.MICRO_NAMES[i]] = nil end
 	_G.LFGMicroButton, _G.PVPMicroButton, _G.ShopMicroButton = nil, nil, nil
 	_G.IsShiftKeyDown = function() return Stub.shift and 1 or nil end
+	_G.IsControlKeyDown = function() return Stub.ctrl and 1 or nil end
+	_G.IsAltKeyDown = function() return Stub.alt and 1 or nil end
+	_G.GetBindingAction = function(key) return Stub.bindings[key] or "" end
 	_G.SlashCmdList = {}
 	_G.UIParent = newFrame("UIParent")
 	_G.WorldMapFrame = newFrame("WorldMapFrame")
@@ -483,8 +491,15 @@ function Stub.MicroBar(x, y, scale)
 	return out
 end
 
+-- As on the client, a button only hears the clicks it registered for (the left one, when it registered none).
 function Stub.Click(f, button)
-	_G.this, _G.arg1 = f, button or "LeftButton"
+	button = button or "LeftButton"
+	local heard = button == "LeftButton" and table.getn(f.clicks or {}) == 0
+	for _, c in ipairs(f.clicks or {}) do
+		if c == button .. "Up" then heard = true end
+	end
+	if not heard then return end
+	_G.this, _G.arg1 = f, button
 	if f.scripts.OnClick then f.scripts.OnClick() end
 end
 

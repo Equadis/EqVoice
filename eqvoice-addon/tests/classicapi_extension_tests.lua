@@ -30,6 +30,24 @@ check(o and o.host.shown, "icon is visible without creating a nameplate")
 check(o.icon.state == "w", "quiet icon")
 check(o.icon.tex.w == 24 and o.icon.tex.h == 24, "the overhead icon is 24 pixels (50% bigger than the 16 it was)")
 check(o.host.pt[2] == WorldFrame, "uses screen projection origin")
+-- the size follows the name: full up close, 1 / camera distance further out, never below the smallest
+local function sizeAt(d)
+	EqVoice_GetOverheadPoint = function() return 100, 100, d end
+	I.lastRun = -100
+	I.Tick(Stub.now)
+	return o.icon.tex.w
+end
+check(sizeAt(6) == 24, "close: full size")
+check(sizeAt(20) == 12, "twice the near distance: half size")
+check(sizeAt(200) == I.PLATE_MIN, "far: the smallest size")
+check(sizeAt(8) == 24, "close again: full size again")
+Stub.units.alice.dist = 25
+check(sizeAt(nil) == 8, "an older EqVoice.dll: your distance to them (25) plus the usual zoom (5)")
+Stub.units.alice.dist = 5
+row.state = "D"
+sizeAt(20)
+check(o.icon.tex2.w == 12 and o.icon.tex.pt[4] == -6.5, "a pair shrinks together and stays centred")
+row.state = "w"
 EqVoice_GetOverheadPoint = function() return nil end
 I.lastRun = -100
 I.Tick(Stub.now)

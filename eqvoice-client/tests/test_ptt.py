@@ -53,7 +53,7 @@ class Clock:
 
 def make(release_ms=200):
     clock, down, events = Clock(), {"vk": set()}, []
-    kp = ptt.KeyPoller(lambda: 0xC0, events.append, lambda: release_ms, sampler=lambda vk: vk in down["vk"], clock=clock)
+    kp = ptt.KeyPoller(lambda: [0xC0], events.append, lambda: release_ms, sampler=lambda vk: vk in down["vk"], clock=clock)
     return kp, clock, down, events
 
 
@@ -86,19 +86,19 @@ def test_virtual_button_and_no_key_configured():
     kp.virtual = False
     clock.t += 0.01
     assert kp.sample() is False
-    kp2 = ptt.KeyPoller(lambda: 0, events.append, lambda: 0, sampler=lambda vk: True, clock=clock)
+    kp2 = ptt.KeyPoller(lambda: [], events.append, lambda: 0, sampler=lambda vk: True, clock=clock)
     assert kp2.sample() is False, "vk 0 means no key is configured"
 
 
 def test_sampler_errors_are_swallowed():
     def boom(vk):
         raise OSError("no")
-    kp = ptt.KeyPoller(lambda: 5, lambda d: None, lambda: 0, sampler=boom, clock=Clock())
+    kp = ptt.KeyPoller(lambda: [5], lambda d: None, lambda: 0, sampler=boom, clock=Clock())
     assert kp.sample() is False
 
 
 def test_without_a_sampler_the_poller_reports_unsupported():
-    kp = ptt.KeyPoller(lambda: 5, lambda d: None, lambda: 0, sampler=None, clock=Clock())
+    kp = ptt.KeyPoller(lambda: [5], lambda d: None, lambda: 0, sampler=None, clock=Clock())
     if sys.platform != "win32":
         assert kp.supported is False
 
@@ -120,3 +120,26 @@ def test_keys_the_game_offers_that_are_refused():
     for name in ("ESCAPE", "ENTER", "LeftButton", "RightButton", "BUTTON1", "BUTTON2", "UNKNOWN", "", "   ", "F25", "F0", "NUMPAD", "NUMPAD12",
                  "AB", "x" * 40, None, "é"):
         assert ptt.vk_from_wow(name) is None, repr(name)
+
+
+def test_keys_held_together_are_one_hotkey():
+    game = lambda *names: ptt.combo(ptt.vk_from_wow(n) for n in names)                # noqa: E731
+    page = lambda *codes: ptt.combo(ptt.vk_from_code(c) for c in codes)                # noqa: E731
+    assert game("SHIFT", "CTRL", "M") == ([0x11, 0x10, 0x4D], "Ctrl + Shift + M"), "modifiers first, whatever the order they were pressed in"
+    assert page("ControlRight", "F9") == ([0x11, 0x78], "Ctrl + F9"), "in a combination either Ctrl counts"
+    assert page("ControlRight") == ([0xA3], "Right Ctrl"), "alone it stays the one that was pressed"
+    assert game("F9") == ([0x78], "F9") and game("BUTTON4") == ([0x05], "Mouse 4 (back)")
+    assert game("ALT", "BUTTON5")[0] == [0x12, 0x06]
+    assert game("LCTRL", "RCTRL", "ALT", "K") == ([0x11, 0x12, 0x4B], "Ctrl + Alt + K"), "both Ctrl keys are one"
+    assert game("CTRL", "ALT", "SHIFT", "M") is None, "four are too many"
+    assert game("CTRL", "ESCAPE") is None and game("CTRL", "LeftButton") is None and game() is None
+
+
+def test_the_hotkey_is_down_only_while_all_its_keys_are():
+    clock, down, events, keys = Clock(), set(), [], [0x11, 0x10, 0x4D]
+    kp = ptt.KeyPoller(lambda: keys, events.append, lambda: 0, sampler=lambda vk: vk in down, clock=clock)
+    for held, want in (({0x4D}, False), ({0x11, 0x4D}, False), ({0x11, 0x10, 0x4D}, True), ({0x11, 0x10, 0x4D, 0x57}, True), ({0x10, 0x4D}, False), (set(), False)):
+        down.clear(); down.update(held); clock.t += 0.1
+        assert kp.sample() is want, held
+    keys.clear(); down.update(range(1, 255)); clock.t += 0.1
+    assert kp.sample() is False and events == [True, False], "no hotkey: no key does anything"

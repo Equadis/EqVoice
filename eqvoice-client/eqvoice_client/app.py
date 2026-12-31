@@ -42,7 +42,7 @@ from .bridge.uifiles import ControlReader, StatusWriter, control_path, status_pa
 from .config import Config
 from .logbuf import RING, ensure_logging
 from .peers import PS, PeerConfig, PeerManager
-from .ptt import KeyPoller, vk_from_code, vk_from_mouse, vk_from_wow
+from .ptt import KeyPoller, combo, vk_from_code, vk_from_mouse, vk_from_wow
 from .roster import Roster
 from .signalling import SignallingClient
 from .resources import ResourceMeter, process_table, tree_pids
@@ -54,6 +54,7 @@ UI_DIR = Path(__file__).parent / "ui"
 TICK = 0.25
 METRICS_EVERY = 30.0
 RESOURCES_EVERY = 10.0
+KEY_CAPTURE_S = 12.0                    # the game waits ten seconds for a new hotkey
 DEFAULT_STUN = [{"urls": ["stun:stun.l.google.com:19302"]}]
 
 
@@ -159,7 +160,7 @@ class Page:
 
 
 VOICE_PICTURES = ("voice-speaking.png", "voice-open.png", "voice-known.png", "voice-muted.png", "voice-deafened.png",      # the icons beside player names
-                  "eqvoice-icon.png")                                                                                          # and the window's own (its taskbar button)
+                  "eqvoice-icon.png", "ocean.webp")                                                                            # the window's own (its taskbar button), its background
 
 
 class App:
@@ -167,13 +168,14 @@ class App:
                  launch_browser: Optional[bool] = None, fake_media: bool = False, mute_audio: bool = False,
                  clock=time.monotonic, quit_on_window_close: bool = False):
         self.cfg, self.clock = cfg, clock
-        ensure_logging(cfg.home, cfg.log_level)
+        ensure_logging(cfg.log_level)
         self.headless, self.fake_media, self.mute_audio = headless, fake_media, mute_audio
         self.quit_on_window_close = quit_on_window_close         # EqVoice.exe: closing the window quits the program
         self.window_grace_s = 8.0                                # a reload or a crash that comes back within this is not a quit
         self._window_task: Optional[asyncio.Task] = None
         # Tray-only (EqVoice.exe with a tray icon, `ui.tray_only`): the voice engine lives in a window nobody sees, so there is no taskbar button, and the
         # real window is opened from the tray and may be closed without ending the call. Closing it never quits; the engine going away restarts it.
+        self.game_pid = 0                                        # the game that started this copy (launcher.py; "Restart EqVoice" hands it on)
         self.tray_only = False
         self._engine_task: Optional[asyncio.Task] = None
         self._engine_starts: list = []
@@ -189,7 +191,6 @@ class App:
         self._engine_idle_since: Optional[float] = None
         self._engine_stopping = False
         self._told_out_of_date = False
-        self.report_note = None                         # (file name, until): the log zip just saved, told to the game for a while
         self._status_args = None                        # the last full status written: what the fast meter rewrite starts from
         self.notify_user: Optional[Callable[[str, str], None]] = None      # the tray's balloon, when there is a tray
         self.launch_browser = cfg.ui.open_browser if launch_browser is None else launch_browser
@@ -268,14 +269,13 @@ class App:
         self._warned: set = set()                       # media_warning problems already traced
         self._log_cb = self._on_log_line
         if cfg.audio.ptt_code:
-            k = vk_from_code(cfg.audio.ptt_code)
+            k = combo(vk_from_code(c) for c in cfg.audio.ptt_code.split("+"))
             if k:
-                cfg.audio.ptt_vk = k[0]
+                cfg.audio.ptt_vks = k[0]
+        self.key_capture_until = -100.0                 # a new hotkey is being chosen: the one in force does nothing meanwhile
         # the tail that keeps a push-to-talk word from being clipped would swallow a quick second press of the mute key, so open mic has none
-        self.ptt = KeyPoller(lambda: int(cfg.audio.ptt_vk), self._on_ptt,
+        self.ptt = KeyPoller(lambda: () if self.clock() < self.key_capture_until else cfg.audio.ptt_vks, self._on_ptt,
                              lambda: 0 if cfg.audio.mode == "open" else int(cfg.audio.ptt_release_ms))
-        self.whisper_down = False                       # the whisper key is held: the people near you hear you as if you were twice as far away
-        self.whisper = KeyPoller(lambda: int(cfg.audio.get("whisper_vk", 0) or 0), self._on_whisper, lambda: 100)
 
     def _hook_trace(self, src) -> None:
         for part in getattr(src, "parts", None) or [src]:
@@ -393,10 +393,6 @@ class App:
         for p in self.pages:
             p.put({"t": "log", "line": line}, droppable=True)
 
-    def _on_whisper(self, down: bool) -> None:
-        self.whisper_down = down
-        trace("whisper", down=down, key=str(self.cfg.audio.get("whisper_label", "")))
-
     def _on_ptt(self, down: bool) -> None:
         self.ptt_down = down
         log.debug("ptt %s", "down" if down else "up")
@@ -434,10 +430,10 @@ class App:
             self.last_deaf = d
             self.last_muted = bool(self.cfg.audio.muted)                 # (the mute that comes or goes with a deafen is part of its blip)
             self.media({"cmd": "deafen", "value": d})
-        st = (not tx, d, bool(self.whisper_down))
+        st = (not tx, d)
         if st != self.last_state:
             self.last_state = st
-            self.media({"cmd": "self_state", "mute": st[0], "deaf": st[1], "whisper": st[2]})       # what the people you are connected to are told about you
+            self.media({"cmd": "self_state", "mute": st[0], "deaf": st[1]})       # what the people you are connected to are told about you
         m = bool(self.cfg.audio.muted)
         if m != self.last_muted:
             if self.last_muted is not None and not d:
@@ -685,7 +681,7 @@ class App:
             return 0
         try:
             level = max(0, min(3, int(self.mic.get("vl") or 0)))
-            return 1 if self.whisper_down and level > 0 else level
+            return level
         except (TypeError, ValueError):
             return 0
 
@@ -732,8 +728,8 @@ class App:
         return {"level": summary["level"], "mode": a.mode, "mute": int(bool(a.muted)), "deaf": int(bool(a.deafened)),
                 "sp": self._spatial(), "mt": int(self.mic_test),
                 "tx": int(self.tx_enabled), "talk": int(talking), "vl": self._self_voice_level(), "vol": int(round(float(a.master_volume) * 100)), "ing": int(round(self._input_gain() * 100)),
-                "near": self.peers.nearby_count(), "conn": self.peers.counts()["CONNECTED"], "key": a.ptt_label or "?",
-                "wk": (a.get("whisper_label") or "none"), "wh": int(self.whisper_down), "dn": int(bool(a.get("denoise", True))),
+                "near": self.peers.nearby_count(), "conn": self.peers.counts()["CONNECTED"], "key": a.ptt_label or "none",
+                "dn": int(bool(a.get("denoise", True))),
                 "game": int(view.status == "live"), "hub": int(self.signalling.state == "registered"),
                 "mic": self.mic.get("state") or "starting", "app": __version__, "boost": self._boost(), "gate": self._gate_label(),
                 "gdb": int(round(self._gate_db())), "cues": int(bool(a.get("cues", True))),
@@ -741,14 +737,7 @@ class App:
                 "cald": int(bool(a.get("calibrated", False))),
                 "din": self._device_index("inputs"), "dout": self._device_index("outputs"),
                 "lvl": int(round(max(0.0, min(1.0, float(self.mic.get("level") or 0.0))) * 100)) if self._watching_level() else 0,
-                **self._gate_meter(), **self._report_field()}
-
-    def _report_field(self) -> dict:
-        """``rpt``: the name of the log zip just saved, for the game to say so (about twenty-five seconds)."""
-        n = self.report_note
-        if n and self.clock() < n[1]:
-            return {"rpt": n[0]}
-        return {}
+                **self._gate_meter()}
 
     def _gate_meter(self) -> dict:
         """What the panel's one bar draws, only while a meter is on screen: ``gl`` the level in dB of the very signal the noise gate judges (the
@@ -887,7 +876,7 @@ class App:
                 self._set_mic_test(arg == "1")
             elif cmd == "volume":
                 try:
-                    msg = {"cmd": "master_volume", "value": max(0, min(100, int(float(arg)))) / 100.0}
+                    msg = {"cmd": "master_volume", "value": max(0, min(200, int(float(arg)))) / 100.0}
                 except ValueError:
                     msg = None
             elif cmd == "input":
@@ -901,16 +890,14 @@ class App:
                 msg = {"cmd": "boost", "value": arg}
             elif cmd == "key" and arg:
                 msg = {"cmd": "ptt_key", "wow": arg}
-            elif cmd == "wkey" and arg:                                          # the whisper key ("none" takes it away)
-                msg = {"cmd": "whisper_key", "wow": arg}
+            elif cmd == "keywait" and arg in ("0", "1"):
+                msg = {"cmd": "key_capture", "value": arg == "1"}
             elif cmd == "denoise" and arg in ("0", "1"):
                 msg = {"cmd": "denoise", "value": arg == "1"}
             elif cmd in ("micdev", "spkdev"):
                 msg = self._device_command("inputs" if cmd == "micdev" else "outputs", arg)
             elif cmd == "watch":
                 self.level_watch_until = self.clock() + 3.0 if arg == "1" else -100.0
-            elif cmd == "report":                                               # the panel's "Save logs" button
-                asyncio.ensure_future(self._save_report())
             self.ui_commands += 1
             trace("ingame_command", id=cid, command=cmd, argument=arg, applied=msg is not None)
             if msg is not None:
@@ -1112,7 +1099,7 @@ class App:
         st = view.state
         if (st is not None and not st.roster_fresh and self.inbox is not None and self.inbox.writes
                 and self._first_inbox is not None and self.clock() - self._first_inbox > 8):
-            return ("The game is not reading the roster file (%s). Try /reload in game, then /ev diag inbox." % IN_NAME)
+            return ("The game is not reading the roster file (%s). Try /reload in game, then /ev status." % IN_NAME)
         return ""
 
     @staticmethod
@@ -1372,33 +1359,16 @@ class App:
     async def _run_netcheck(self) -> None:
         """The window's "Check my connection": the same check as --netcheck, answered in the window."""
         from . import netcheck
-        out = Path(self.cfg.home) / "logs" / "netcheck.txt"
+        lines: list = []
         self._tell_pages({"t": "report", "kind": "netcheck", "text": "Checking your connection (about 10 seconds)..."})
         try:
             await asyncio.get_running_loop().run_in_executor(
-                None, lambda: netcheck.run(self.cfg.signalling_url, self.cfg.join_code, False, out))
-            text = out.read_text(encoding="utf-8", errors="replace")
+                None, lambda: netcheck.run(self.cfg.signalling_url, self.cfg.join_code, False, lines.append))
+            text = "\n".join(lines)
         except Exception as e:                                                  # noqa: BLE001
             log.exception("connection check failed")
             text = "The check could not run: %s" % e
         self._tell_pages({"t": "report", "kind": "netcheck", "text": text})
-
-    async def _save_report(self) -> None:
-        """The window's "Save report": a zip of logs on the Desktop, shown in Explorer."""
-        from . import installer
-        try:
-            path = await asyncio.get_running_loop().run_in_executor(None, installer.make_report, self.cfg)
-            text = "Saved: %s\nSend that one file to whoever asked for it." % path
-            self.report_note = (Path(path).name, self.clock() + 25.0)
-            if self.notify_user is not None:
-                self.notify_user("EqVoice", "Saved %s. Drag that file into your Discord chat." % Path(path).name)
-            if sys.platform == "win32" and not self.headless:
-                import subprocess
-                subprocess.Popen(["explorer", "/select,", str(path)])
-        except Exception as e:                                                  # noqa: BLE001
-            log.exception("report failed")
-            text = "Could not save the report: %s" % e
-        self._tell_pages({"t": "report", "kind": "zip", "text": text})
 
     def _elect_media_page(self) -> None:
         owner = next((p for p in self.pages if p.media), None)
@@ -1547,38 +1517,24 @@ class App:
                     a.player_volume = dict(self.peers.volumes)
                     trace("player_volume", name=name, volume=round(self.peers.volume_of(name), 2))
         elif cmd == "ptt_key":
-            if "code" in m:
-                k = vk_from_code(str(m["code"]), m.get("key"))
-                a.ptt_code = str(m["code"]) if k else a.ptt_code
-            elif "wow" in m:                                     # the key as the game spells it: the in-game "change key" button
-                k = vk_from_wow(str(m["wow"]))
-                a.ptt_code = "" if k else a.ptt_code
+            # the keys held together: as the game spells them ("CTRL SHIFT M", or "none"), or a list of {code, key} and {button} from the window
+            if "wow" in m:
+                names = str(m["wow"]).split()
+                keys, codes = [] if names == ["none"] else [vk_from_wow(n) for n in names], []
             else:
-                k = vk_from_mouse(int(m.get("button", 0)))
-                a.ptt_code = "" if k else a.ptt_code
+                keys = [vk_from_mouse(int(d["button"])) if "button" in d else vk_from_code(str(d.get("code")), d.get("key")) for d in m.get("keys", [])]
+                codes = [str(d["code"]) for d in m.get("keys", []) if "code" in d]
+            k = combo(keys) if keys else ([], "")
             trace("ptt_key", ok=bool(k), label=k[1] if k else "", source="game" if "wow" in m else "window")
             if k:
-                a.ptt_vk, a.ptt_label = k
-                log.info("push-to-talk key set to %s (virtual key 0x%02X)", k[1], k[0])
+                a.ptt_vks, a.ptt_label = k
+                a.ptt_code = "+".join(codes) if len(codes) == len(keys) else ""
+                log.info("hotkey set to %s", k[1] or "nothing")
                 self.key_note = ("", 0.0)
             elif "wow" in m:
-                self.key_note = ("%s cannot be used as the key" % str(m["wow"])[:20], self.clock())
-        elif cmd == "whisper_key":
-            name = str(m.get("wow", ""))
-            if name.lower() == "none":
-                a.whisper_vk, a.whisper_label = 0, ""
-                trace("whisper_key", ok=True, label="none")
-            else:
-                k = vk_from_wow(name)
-                if k and k[0] != int(a.ptt_vk or 0):
-                    a.whisper_vk, a.whisper_label = k
-                    log.info("whisper key set to %s (virtual key 0x%02X)", k[1], k[0])
-                    self.key_note = ("", 0.0)
-                elif k:
-                    self.key_note = ("%s is the push-to-talk key already" % k[1], self.clock())
-                else:
-                    self.key_note = ("%s cannot be used as the key" % name[:20], self.clock())
-                trace("whisper_key", ok=bool(k), label=k[1] if k else "")
+                self.key_note = ("%s cannot be used as the key" % " + ".join(names)[:40], self.clock())
+        elif cmd == "key_capture":
+            self.key_capture_until = self.clock() + KEY_CAPTURE_S if m.get("value") else -100.0
         elif cmd == "denoise":
             a.denoise = bool(m.get("value"))
             trace("denoise", on=a.denoise)
@@ -1589,11 +1545,11 @@ class App:
         elif cmd == "peer_volume":
             sid, val = m.get("sid"), float(m.get("value", 1.0))
             if isinstance(sid, str):
-                a.peer_volume[sid] = max(0.0, min(1.5, val))
+                a.peer_volume[sid] = max(0.0, min(2.0, val))
                 self.media({"cmd": "volume", "sid": sid, "value": a.peer_volume[sid]})
         elif cmd == "master_volume":
             try:
-                v = max(0.0, min(1.0, float(m.get("value", 1.0))))
+                v = max(0.0, min(2.0, float(m.get("value", 1.0))))
             except (TypeError, ValueError):
                 v = 1.0
             a.master_volume = v
@@ -1655,8 +1611,6 @@ class App:
             self.media({"cmd": "bitrate", "value": self._bitrate_kbps()})
         elif cmd == "netcheck":
             asyncio.ensure_future(self._run_netcheck())
-        elif cmd == "save_report":
-            asyncio.ensure_future(self._save_report())
         elif cmd == "quit":
             log.info("quit requested from the UI")
             self._quit.set()
@@ -1692,7 +1646,6 @@ class App:
             asyncio.create_task(self._run_ticker(), name="ticker"),
             asyncio.create_task(self._run_meter(), name="meter"),
             asyncio.create_task(self.ptt.run(), name="ptt"),
-            asyncio.create_task(self.whisper.run(), name="whisper"),
         ]
         url = "http://127.0.0.1:%d/?token=%s" % (self.port, self.token)
         self.url = url
@@ -1710,7 +1663,7 @@ class App:
             return
         profile = self.cfg.home / "browser-profile"
         target = url + ("&role=" + role if role else "")
-        stale = await asyncio.get_running_loop().run_in_executor(None, browser.kill_profile, profile) if fresh else 0
+        stale = await asyncio.get_running_loop().run_in_executor(None, browser.stop_profile, profile) if fresh else 0
         if stale:
             log.warning("stopped %d leftover browser process(es) holding %s: a new window would have joined them "
                         "(with their old fake-microphone / muted-output flags)", stale, profile)
@@ -1797,7 +1750,7 @@ class App:
             proc, self._proc = self._proc, None
             if proc is not None and proc.poll() is None:
                 proc.terminate()
-            await asyncio.get_running_loop().run_in_executor(None, browser.kill_profile, self.cfg.home / "browser-profile")
+            await asyncio.get_running_loop().run_in_executor(None, browser.stop_profile, self.cfg.home / "browser-profile")
         finally:
             self._engine_stopping = False
         for p in list(self.pages):
@@ -1833,7 +1786,7 @@ class App:
             proc, self._proc = self._proc, None
             if proc is not None and proc.poll() is None:
                 proc.terminate()
-            await asyncio.get_running_loop().run_in_executor(None, browser.kill_profile, self.cfg.home / "browser-profile")
+            await asyncio.get_running_loop().run_in_executor(None, browser.stop_profile, self.cfg.home / "browser-profile")
         finally:
             self._engine_stopping = False
             self._engine_started_at = -100.0
@@ -1894,7 +1847,7 @@ class App:
         if self._proc is not None:
             if self._proc.poll() is None:
                 self._proc.terminate()
-            browser.kill_profile(self.cfg.home / "browser-profile")      # its helper processes, and any that got detached
+            browser.stop_profile(self.cfg.home / "browser-profile")      # its helper processes, and any that got detached
         try:
             self.cfg.save()
         except OSError:

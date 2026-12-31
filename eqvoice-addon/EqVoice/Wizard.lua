@@ -1,11 +1,11 @@
 -- EqVoice / Wizard.lua
--- The first-time setup: a small WoW-styled box that appears by itself the first time EqVoice is running with this account, and takes someone who
+-- The first-time setup: a small box in the panel's own look that appears by itself the first time EqVoice is running with this account, and takes someone who
 -- knows nothing about EqVoice to "it works" in under a minute:
 --
 --   1 Welcome        what EqVoice is
 --   2 Microphone     the microphone Windows chose, a list to pick another, and a live level bar to see that it works
 --   3 Speakers       the same, and a test sound
---   4 Push to talk   open microphone or push to talk, and the key (press a new one to bind it)
+--   4 Push to talk   open microphone or push to talk, and the hotkey (hold up to three keys to bind them; Esc for none)
 --   5 Voice options  your microphone's volume, everyone else's volume, mute and deafen, and the one-minute microphone setup
 --   6 Check          Microphone detected, Output detected, EqVoice connected: then Finish
 --
@@ -30,6 +30,7 @@ Wizard.aliveSince = nil
 Wizard.error     = nil
 Wizard.checkAt   = nil          -- when the last page was reached: a check that is still red some seconds later says so
 
+local ICONS = { nil, "IconMic.tga", "IconSound.tga", "IconSound.tga", "IconChat.tga", "IconSliders.tga", "IconCheck.tga" }        -- (the first page has the logo)
 local TITLES = { "Welcome to EqVoice", "Your microphone", "Your speakers", "How you hear", "Push to talk", "Calibrate", "All set?" }
 
 local function UI() return OV.Panel and OV.Panel.UI end
@@ -37,7 +38,6 @@ local function UI() return OV.Panel and OV.Panel.UI end
 local function fail(err)
 	if Wizard.error ~= tostring(err) then
 		Wizard.error = tostring(err)
-		OV.Trace("setup box error: " .. tostring(err))
 	end
 end
 
@@ -87,8 +87,9 @@ function Wizard.Build()
 	ui.restorePos(f, "wizardPos", "CENTER", 0, 60)
 	f:Hide()
 
-	f.title = newText(f, "GameFontNormalLarge", 20, -18, 330, 18)
-	f.step = newText(f, "GameFontDisableSmall", 20, -40, 330, 12)
+	f.icon = ui.newIcon(f, "Logo.tga", 28, 20, -16, ui.THEME.accent)
+	f.title = newText(f, "GameFontNormalLarge", 56, -14, 300, 24)
+	f.step = newText(f, "GameFontDisableSmall", 56, -40, 300, 12)
 	ui.closeButton(f, "EqVoiceWizardClose", function() Wizard.AskSkip() end)
 
 	-- page 1: welcome
@@ -108,7 +109,7 @@ function Wizard.Build()
 	p2[2] = newText(f, "GameFontHighlightSmall", 24, -294, 392, 26)
 	p2[2]:SetText("Say something: the bar should move.")
 	p2.problem = newText(f, "GameFontNormalSmall", 24, -318, 392, 26)
-	p2.problem:SetTextColor(1.0, 0.3, 0.3)
+	p2.problem:SetTextColor(1.0, 0.62, 0.57)
 	f.pages[2] = p2
 
 	-- page 3: speakers
@@ -137,7 +138,7 @@ function Wizard.Build()
 	p4.ptt = newButton(f, "EqVoiceWizardPtt", "Push to talk", 180, 214, -116, function() OV.Panel.SetMode("ptt") end)
 	p4.keytext = newText(f, "GameFontNormal", 24, -166, 392, 14)
 	p4.key = newButton(f, "EqVoiceWizardKey", "Change hotkey binding", 180, 24, -196, function()
-		if OV.Panel.capturing then OV.Panel.StopCapture("key not changed") else OV.Panel.CaptureKey() end
+		if OV.Panel.capturing then OV.Panel.StopCapture("hotkey not changed") else OV.Panel.CaptureKey() end
 	end)
 	f.pages[5] = p4
 
@@ -145,7 +146,7 @@ function Wizard.Build()
 	local p5 = {}
 	p5.sIn, p5.inText = ui.sliderRow(f, "WizIn", "Boost", -80, 0, 200, 1, 50,
 		function(v) return string.format("%d%%", v) end, function(v) OV.Panel.SetInput(v) end)
-	p5.sOut, p5.outText = ui.sliderRow(f, "WizOut", "Other players", -112, 0, 100, 1, 50,
+	p5.sOut, p5.outText = ui.sliderRow(f, "WizOut", "Other players", -112, 0, 200, 1, 50,
 		function(v) return string.format("%d%%", v) end, function(v) OV.Panel.SetVolume(v) end)
 	p5.setup = newButton(f, "EqVoiceWizardMicSetup", "Calibrate", 392, 24, -150, function() OV.Panel.StartSetup() end, 30)
 	p5[1] = newText(f, "GameFontDisableSmall", 24, -192, 392, 60)
@@ -166,13 +167,14 @@ function Wizard.Build()
 	end
 	p6.summary = newText(f, "GameFontNormal", 24, -176, 392, 60)
 	p6.hint = newText(f, "GameFontDisableSmall", 24, -240, 392, 60)
-	p6.hint:SetText("Later, change anything by clicking the microphone beside your name, or type /eqvoice or /eqvc. If something goes wrong, the Export Logs button there makes a zip you can drag into a chat.")
+	p6.hint:SetText("Later, change anything by clicking the microphone beside your name, or type /eqvoice or /eqvc.")
 	f.pages[7] = p6
 
 	f.bBack = newButton(f, "EqVoiceWizardBack", "Back", 90, 24, -322, function() Wizard.Go(Wizard.page - 1) end)
 	f.bNext = newButton(f, "EqVoiceWizardNext", "Next", 110, 306, -322, function()
 		if Wizard.page >= Wizard.PAGES then Wizard.Finish(true) else Wizard.Go(Wizard.page + 1) end
 	end)
+	ui.primary(f.bNext)
 
 	if UISpecialFrames then table.insert(UISpecialFrames, "EqVoiceWizard") end
 	f:SetScript("OnHide", safe(function()
@@ -215,6 +217,9 @@ function Wizard.Go(n)
 	Wizard.checkAt = (n == Wizard.PAGES) and OV.Now() or nil
 	local f = Wizard.frame
 	f.title:SetText(TITLES[n])
+	local tint = ICONS[n] and UI().THEME.accent or { 1, 1, 1 }
+	f.icon:SetTexture(OV.Panel.ART .. (ICONS[n] or "Logo.tga"))
+	f.icon:SetVertexColor(tint[1], tint[2], tint[3], 1)
 	f.step:SetText(string.format("Step %d of %d", n, Wizard.PAGES))
 	showPage(f, n)
 	if n == 1 then f.bBack:Hide() else f.bBack:Show() end
@@ -279,8 +284,8 @@ function Wizard.Refresh(m)
 		ui.setSelected(p.open, m.mode == "open")
 		ui.setSelected(p.ptt, m.mode == "ptt")
 		if m.capturing then
-			p.keytext:SetText("Press the key you want to use...")
-			p.key:SetText("Press a key (Esc cancels)")
+			p.keytext:SetText(m.held ~= "" and (m.held .. " ... let go to set it") or "Hold the keys you want, up to three together...")
+			p.key:SetText("Esc: no hotkey")
 		else
 			p.keytext:SetText((m.mode == "ptt" and "Push-to-talk key: " or "Toggle mute key: ") .. m.key)
 			p.key:SetText("Change hotkey binding")
@@ -295,14 +300,14 @@ function Wizard.Refresh(m)
 			local c = checks[i]
 			p.rows[i].text:SetText(c.text)
 			if c.state == "yes" then
-				p.rows[i].tex:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-				p.rows[i].tex:SetVertexColor(1, 1, 1)
+				p.rows[i].tex:SetTexture(OV.Panel.ART .. "IconCheck.tga")
+				p.rows[i].tex:SetVertexColor(ui.THEME.green[1], ui.THEME.green[2], ui.THEME.green[3])
 			elseif c.state == "no" then
-				p.rows[i].tex:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-				p.rows[i].tex:SetVertexColor(1, 1, 1)
+				p.rows[i].tex:SetTexture(OV.Panel.ART .. "IconClose.tga")
+				p.rows[i].tex:SetVertexColor(1.0, 0.62, 0.57)
 			else
-				p.rows[i].tex:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-				p.rows[i].tex:SetVertexColor(0.5, 0.5, 0.5)
+				p.rows[i].tex:SetTexture(OV.Panel.ART .. "IconCheck.tga")
+				p.rows[i].tex:SetVertexColor(ui.THEME.edge[1], ui.THEME.edge[2], ui.THEME.edge[3])
 			end
 			if c.state ~= "yes" then allYes = false end
 		end

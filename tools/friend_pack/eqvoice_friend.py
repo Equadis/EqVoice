@@ -3,16 +3,11 @@ which use the client package next to it).
 
     eqvoice_friend.py run         find the game, install the addon, start the EqVoice client
     eqvoice_friend.py netcheck    can this PC reach the test hub and a STUN server? what kind of NAT?
-    eqvoice_friend.py logs        zip the logs (no passwords, no addresses) to send back
 """
 from __future__ import annotations
 
-import os
-import platform
 import subprocess
 import sys
-import time
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -120,52 +115,12 @@ def cmd_netcheck() -> int:
     url, code = read_hub()
     sys.path.insert(0, str(HERE / "client"))
     from eqvoice_client import netcheck
-    rc = netcheck.run(url, code, False, DATA / "logs" / "netcheck.txt")
-    say("")
-    say("(Saved to %s. SEND-LOGS.bat includes it.)" % (DATA / "logs" / "netcheck.txt"))
-    return rc
-
-
-def system_text(wow: Path | None) -> str:
-    url = ""
-    try:
-        url = read_hub()[0]
-    except SystemExit:
-        pass
-    host = url.split("//", 1)[-1].split("/", 1)[0]
-    return "\n".join([
-        "time: " + time.strftime("%Y-%m-%d %H:%M:%S"), "windows: " + platform.platform(), "python: " + sys.version.split()[0],
-        "pack: " + (HERE / "VERSION").read_text(encoding="utf-8").strip() if (HERE / "VERSION").exists() else "pack: ?",
-        "hub host: " + host, "wow folder found: %s" % bool(wow), "ClassicAPI.dll: %s" % bool(wow and (wow / "ClassicAPI.dll").exists()),
-        "addon installed: %s" % bool(wow and (wow / "Interface" / "AddOns" / "EqVoice" / "EqVoice.toc").exists()), ""])
-
-
-def cmd_logs() -> int:
-    saved = HERE / "wowdir.txt"
-    wow = Path(saved.read_text(encoding="utf-8").strip()) if saved.exists() else None
-    out_dir = Path.home() / "Desktop"
-    if not out_dir.exists():
-        out_dir = HERE
-    out = out_dir / ("EqVoice-logs-%s.zip" % time.strftime("%Y%m%d-%H%M%S"))
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("system.txt", system_text(wow))
-        for f in sorted((DATA / "logs").glob("*")) if (DATA / "logs").exists() else []:
-            if f.is_file():
-                z.write(f, "logs/" + f.name)
-        # the addon's own notes (saved when the game logs out or reloads)
-        if wow and (wow / "WTF" / "Account").exists():
-            for f in (wow / "WTF" / "Account").glob("*/SavedVariables/EqVoice.lua"):
-                z.write(f, "addon/" + f.parent.parent.name + "-EqVoice.lua")
-    say("Logs saved: %s" % out)
-    say("Send that one file back. It holds character names and the kind of network you have (private/public), nothing else.")
-    if sys.platform == "win32":
-        subprocess.Popen(["explorer", "/select,", str(out)])
-    return 0
+    return netcheck.run(url, code, False)
 
 
 def main(argv=None) -> int:
     cmd = (argv or sys.argv[1:] or ["run"])[0]
-    return {"run": cmd_run, "netcheck": cmd_netcheck, "logs": cmd_logs}.get(cmd, cmd_run)()
+    return {"run": cmd_run, "netcheck": cmd_netcheck}.get(cmd, cmd_run)()
 
 
 if __name__ == "__main__":

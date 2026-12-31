@@ -34,7 +34,7 @@
 -- Whatever the text's alignment (centred, left, right), the icon goes just after the end of the words.
 --
 -- The icons on the unit frames are buttons: a click on another player's icon opens that player's settings (volume, mute, block); a click
--- on your own opens the EqVoice panel. (Nameplates are only drawn on, so a click there still targets the player.)
+-- on your own opens the EqVoice panel, and a right-click mutes and unmutes you (on the headphones: deafens and undeafens). (Nameplates are only drawn on, so a click there still targets the player.)
 --
 -- Overhead voice textures follow a native projected head-name point exposed by the ClassicAPI extension.
 -- No nameplate frame is enumerated, modified, enabled or required. Unit-frame icons remain unchanged.
@@ -48,7 +48,10 @@ OV.Icons = Icons
 
 Icons.ART    = "Interface\\AddOns\\EqVoice\\"
 Icons.SIZE   = 16
-Icons.PLATE_SIZE = 24          -- overhead icon size (16 was too small: 50% bigger)
+Icons.PLATE_SIZE = 24          -- overhead icon size up close (16 was too small: 50% bigger)
+Icons.PLATE_MIN  = 8           -- and the smallest it gets far away
+Icons.PLATE_NEAR = 10          -- yards from the camera up to which it is full size; beyond, it shrinks as the name does (1 / distance)
+Icons.PLATE_ZOOM = 5           -- an older EqVoice.dll gives no camera distance: yards from you to them, plus a usual camera zoom
 Icons.PLATE_GAP  = 4           -- pixels between the icon and the top of the name: a fixed distance above it
 Icons.GAP    = 3               -- pixels between the end of a name and its icon
 Icons.EVERY  = 0.25            -- seconds between looks at the screen
@@ -97,7 +100,6 @@ function Icons.SelfState(now)
 	if m.micBad then return "e" end
 	local closed = m.mute or (m.mode == "ptt" and not m.tx)
 	local voice = m.voice
-	if m.wh and (voice > 0 or m.talk) then voice = 1 end
 	if m.deaf then                                                               -- deafened: with the microphone shut, both icons; open, the deaf one and the voice one
 		if closed then return "D" end
 		if voice >= 3 then return "r" end
@@ -149,7 +151,7 @@ end
 -- ----------------------------------------------------------------------- drawing
 
 -- An icon is one texture on `parent`; with `clickable` it is a small button holding that texture. A click on another player's icon opens
--- that player's settings; on your own (or one with no name) it opens the panel.
+-- that player's settings; on your own (or one with no name) it opens the panel, and a right-click turns what it shows on or off.
 function Icons.New(parent, size, clickable)
 	size = size or Icons.SIZE
 	local ic = { state = nil, size = size, who = nil, two = false }
@@ -159,18 +161,21 @@ function Icons.New(parent, size, clickable)
 		b:SetHeight(size)
 		if b.SetFrameLevel and parent.GetFrameLevel then b:SetFrameLevel((parent:GetFrameLevel() or 1) + 3) end
 		b:EnableMouse(true)
-		b:RegisterForClicks("LeftButtonUp")
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		ic.btn = b
 		ic.tex = b:CreateTexture(nil, "OVERLAY")
 		ic.tex:SetWidth(size)
 		ic.tex:SetHeight(size)
 		ic.tex:SetPoint("LEFT", b, "LEFT", 0, 0)
 		b:SetScript("OnClick", function()
-			local ok, err = pcall(function()
+			pcall(function()
 				if not OV.Panel then return end
-				if ic.who and ic.who ~= OV.character and OV.Panel.OpenPlayer then OV.Panel.OpenPlayer(ic.who) else OV.Panel.Toggle() end
+				local mine = not ic.who or ic.who == OV.character
+				if arg1 == "RightButton" then
+					if mine then OV.Panel.ToggleIcon(Icons.OnHeadphones(ic)) end
+				elseif mine then OV.Panel.Toggle()
+				else OV.Panel.OpenPlayer(ic.who) end
 			end)
-			if not ok then OV.Trace("icon click error: " .. tostring(err)) end
 		end)
 		b:Hide()
 	else
@@ -180,6 +185,15 @@ function Icons.New(parent, size, clickable)
 	end
 	ic.tex:Hide()
 	return ic
+end
+
+-- Is the mouse on the headphones? Of a pair they are the first picture.
+function Icons.OnHeadphones(ic)
+	local look = ic.state and Icons.LOOK[ic.state]
+	if not look or look.file ~= "VoiceDeafened.tga" then return false end
+	if not ic.two then return true end
+	local x, left, scale = GetCursorPosition(), ic.btn:GetLeft(), ic.btn:GetEffectiveScale()
+	return not (x and left and scale) or x / scale - left <= ic.size
 end
 
 function Icons.Set(ic, state)
@@ -279,7 +293,6 @@ local function fail(group, err)
 	Icons.errors[group] = (Icons.errors[group] or 0) + 1
 	if Icons.error ~= tostring(err) then
 		Icons.error = tostring(err)
-		OV.Trace("icons error (" .. group .. "): " .. tostring(err))
 	end
 end
 
@@ -347,6 +360,39 @@ end
 
 -- Native client projection: no plate enumeration, visibility checks or settings.
 Icons.overhead = {}
+
+-- The size of the icon over a head `dist` yards from the camera. The game draws names in the world, so on screen they shrink as
+-- 1 / distance: the icon does the same. An unknown distance gets the full size.
+function Icons.PlateSize(dist)
+	if type(dist) ~= "number" or dist <= Icons.PLATE_NEAR then return Icons.PLATE_SIZE end
+	return math.max(Icons.PLATE_MIN, Icons.PLATE_SIZE * Icons.PLATE_NEAR / dist)
+end
+
+local function cameraGuess(token)
+	if type(UnitDistanceSquared) ~= "function" then return nil end
+	local ok, sq, checked = pcall(UnitDistanceSquared, token)
+	if ok and checked and type(sq) == "number" then return math.sqrt(sq) + Icons.PLATE_ZOOM end
+	return nil
+end
+
+-- A pair is centred as a pair.
+local function centreOverhead(row)
+	anchor(row.icon, "BOTTOM", row.host, "BOTTOM", row.icon.two and -((row.icon.size + 1) / 2) or 0, 0)
+end
+
+local function resize(row, size)
+	local ic = row.icon
+	if math.abs(size - ic.size) < 0.25 then return end
+	ic.size = size
+	ic.tex:SetWidth(size)
+	ic.tex:SetHeight(size)
+	if ic.tex2 then
+		ic.tex2:SetWidth(size)
+		ic.tex2:SetHeight(size)
+	end
+	centreOverhead(row)
+end
+
 local function hideOverhead(row)
 	if row.host then row.host:Hide() end
 end
@@ -355,16 +401,17 @@ local function updateOverhead()
 	for name, row in pairs(Icons.overhead) do
 		if row.state and Icons.Enabled() and Icons.OverheadOn() then
 			local token = row.token
-			local x, y = nil, nil
+			local x, y, dist = nil, nil, nil
 			if token and UnitName(token) == name and UnitIsPlayer(token) then
-				local good, a, b = pcall(EqVoice_GetOverheadPoint, token)
-				if good then x, y = a, b end
+				local good, a, b, c = pcall(EqVoice_GetOverheadPoint, token)
+				if good then x, y, dist = a, b, c end
 			end
 			if type(x) == "number" and type(y) == "number" and WorldFrame then
 				local scale = row.host:GetEffectiveScale() or 1
 				if scale <= 0 then scale = 1 end
+				resize(row, Icons.PlateSize(dist or cameraGuess(token)))
 				row.host:ClearAllPoints()
-				row.host:SetPoint("BOTTOM", WorldFrame, "BOTTOMLEFT", x / scale, y / scale + Icons.PLATE_GAP)
+				row.host:SetPoint("BOTTOM", WorldFrame, "BOTTOMLEFT", x / scale, y / scale + Icons.PLATE_GAP * row.icon.size / Icons.PLATE_SIZE)
 				row.host:Show()
 			else hideOverhead(row) end
 		else hideOverhead(row) end
@@ -400,7 +447,7 @@ local function overhead(now, on)
 				local ok, token = pcall(UnitTokenFromName, name, true)
 				row.token = ok and token or nil
 				Icons.Set(row.icon, state)
-				anchor(row.icon, "BOTTOM", row.host, "BOTTOM", row.icon.two and -((row.icon.size + 1) / 2) or 0, 0)
+				centreOverhead(row)
 			end
 		end
 	end

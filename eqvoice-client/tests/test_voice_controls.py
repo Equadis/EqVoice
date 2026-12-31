@@ -1,12 +1,24 @@
 """The voice controls added with the boost / mute / key / noise gate / mute list / icons work: what the app does with each command, what it
 tells the page and the game, and that it all survives a restart. Run against a real hub with a simulated game, like the other app tests."""
+import asyncio
 import json
 
+from eqvoice_client.app import App
+from eqvoice_client.bridge.sim import SimGame, SimSource, SimWorld
 from eqvoice_client.bridge.uifiles import status_path
 from eqvoice_client.config import Config
 
-from scene import Scene, pstate, run, until
+from scene import REALM, Scene, pstate, run, until
 from test_ingame_panel import read_status, send
+
+
+def restarted(home):
+    """The settings as the program has them after it starts again."""
+    world = SimWorld()
+    world.add("Alice", 0, 0)
+    cfg = Config.load(home)
+    App(cfg, SimSource(SimGame(world, "Alice", REALM, home / "again", login_id=1, interval=1), poll_hz=1), launch_browser=False)
+    return cfg.audio
 
 
 def test_the_new_settings_have_defaults_and_old_files_get_them(tmp_path):
@@ -44,14 +56,14 @@ def test_with_an_open_microphone_the_key_mutes_and_unmutes_and_says_so(tmp_path)
             await until(lambda: pa.named("tx")[-1]["enabled"] is True, 5, "and the microphone opens")
             a._on_ptt(False)
             # the page is told how you look to the others: microphone closed, not deafened
-            await until(lambda: pa.named("self_state") and pa.named("self_state")[-1] == {"cmd": "self_state", "mute": False, "deaf": False, "whisper": False}, 5, "self state")
+            await until(lambda: pa.named("self_state") and pa.named("self_state")[-1] == {"cmd": "self_state", "mute": False, "deaf": False}, 5, "self state")
             a._on_ptt(True)
             await until(lambda: pa.named("self_state")[-1]["mute"] is True and pa.named("self_state")[-1]["deaf"] is False, 5, "muted")
             a._on_ptt(False)
             # deafened: the key only mutes (it does not undeafen), and no other blip plays while deafened
             a._on_ui({"cmd": "deafen", "value": True})
             await until(lambda: cues()[-1] == "deafen", 5, "a blip for deafening")
-            await until(lambda: pa.named("self_state")[-1] == {"cmd": "self_state", "mute": True, "deaf": True, "whisper": False}, 5, "deafened and so not transmitting")
+            await until(lambda: pa.named("self_state")[-1] == {"cmd": "self_state", "mute": True, "deaf": True}, 5, "deafened and so not transmitting")
             n = len(cues())
             a._on_ptt(True)
             a._on_ptt(False)
@@ -93,18 +105,104 @@ def test_the_game_changes_the_key_and_a_refused_key_is_explained(tmp_path):
             await until(lambda: status_path(game.in_path).exists() and a.ui_control is not None, 10, "the panel files")
             assert read_status(game).fields["key"] == "F9"
             send(game, ("key", "F10"))
-            await until(lambda: a.cfg.audio.ptt_label == "F10" and a.cfg.audio.ptt_vk == 0x79, 5, "the key changed")
+            await until(lambda: a.cfg.audio.ptt_label == "F10" and a.cfg.audio.ptt_vks == [0x79], 5, "the key changed")
             await until(lambda: read_status(game).fields["key"] == "F10", 5, "and the panel is told")
             send(game, ("key", "Button4"))
-            await until(lambda: a.cfg.audio.ptt_vk == 0x05, 5, "a mouse button works too")
+            await until(lambda: a.cfg.audio.ptt_vks == [0x05], 5, "a mouse button works too")
             await until(lambda: read_status(game).fields["key"].startswith("Mouse_4"), 5, "named for the panel")
             send(game, ("key", "ESCAPE"))
             await until(lambda: "cannot be used as the key" in " ".join([read_status(game).headline] + read_status(game).more), 5, "a refused key says why")
-            assert a.cfg.audio.ptt_vk == 0x05, "and the old key stays"
+            assert a.cfg.audio.ptt_vks == [0x05], "and the old key stays"
             send(game, ("key", "LeftButton"))
             await until(lambda: a.ui_commands >= 4, 5, "handled")
-            assert a.cfg.audio.ptt_vk == 0x05, "a left click can never be the key"
+            assert a.cfg.audio.ptt_vks == [0x05], "a left click can never be the key"
     run(go(), 60)
+
+
+def test_a_combination_from_the_game_mutes_escape_unbinds_and_both_survive_a_restart(tmp_path):
+    async def go():
+        async with Scene(tmp_path) as sc:
+            a = await sc.add("Alice", at=(0, 0), cfg={"audio": {"mode": "open"}})
+            game, pa = sc.games["Alice"], sc.pages["Alice"]
+            await until(lambda: status_path(game.in_path).exists() and a.ui_control is not None, 10, "the panel files")
+            held = set()
+            a.ptt.sampler = lambda vk: vk in held
+            cues = lambda: [c["kind"] for c in pa.named("cue")]        # noqa: E731
+
+            async def press(*vks):
+                held.update(vks); await asyncio.sleep(0.15)
+                held.clear(); await asyncio.sleep(0.4)
+
+            send(game, ("key", "CTRL SHIFT M"))
+            await until(lambda: a.cfg.audio.ptt_vks == [0x11, 0x10, 0x4D], 5, "three keys")
+            await until(lambda: read_status(game).fields["key"] == "Ctrl_+_Shift_+_M", 5, "and the panel is told")
+            await press(0x4D); await press(0x11, 0x4D)
+            assert a.cfg.audio.muted is False and cues() == [], "M, or Ctrl + M, is not Ctrl + Shift + M"
+            await press(0x11, 0x10, 0x4D)
+            assert a.cfg.audio.muted is True and cues() == ["mute"], "all three together mute, with a blip"
+            await press(0x11, 0x10, 0x4D)
+            assert a.cfg.audio.muted is False and cues() == ["mute", "unmute"]
+
+            # while the game waits for a new hotkey, pressing the one in force does nothing
+            send(game, ("keywait", "1"))
+            await until(lambda: a.key_capture_until > a.clock(), 5, "asleep")
+            await press(0x11, 0x10, 0x4D)
+            assert a.cfg.audio.muted is False, "the hotkey sleeps"
+            send(game, ("keywait", "0"))
+            await until(lambda: a.key_capture_until < a.clock(), 5, "awake")
+            await press(0x11, 0x10, 0x4D)
+            assert a.cfg.audio.muted is True
+            a._on_ui({"cmd": "key_capture", "value": True})
+            now = a.clock()
+            a.clock = lambda: now + 15
+            await press(0x11, 0x10, 0x4D)
+            assert a.cfg.audio.muted is False, "and not for ever, if the game never says it is done"
+
+            send(game, ("key", "CTRL ESCAPE"))
+            await until(lambda: "CTRL + ESCAPE cannot be used" in " ".join([read_status(game).headline] + read_status(game).more), 5, "one bad key refuses them all")
+            send(game, ("key", "CTRL ALT SHIFT M"))
+            await until(lambda: a.ui_commands >= 5, 5, "handled")
+            assert a.cfg.audio.ptt_vks == [0x11, 0x10, 0x4D], "and four are too many"
+
+            send(game, ("key", "none"))
+            await until(lambda: a.cfg.audio.ptt_vks == [] and a.cfg.audio.ptt_label == "" and a.cfg.audio.ptt_code == "", 5, "no hotkey")
+            await until(lambda: read_status(game).fields["key"] == "none", 5, "said to the panel")
+            held.update(range(1, 255)); await asyncio.sleep(0.2); held.clear()
+            assert a.cfg.audio.muted is False, "no key does anything"
+            a.cfg.save()
+            again = restarted(tmp_path / "Alice")
+            assert again.ptt_vks == [] and again.ptt_label == "", "still none after a restart"
+            a._on_ui({"cmd": "ptt_key", "keys": [{"code": "ControlLeft"}, {"code": "F9"}]})
+            assert a.cfg.audio.ptt_code == "ControlLeft+F9" and a.cfg.audio.ptt_vks == [0x11, 0x78] and a.cfg.audio.ptt_label == "Ctrl + F9"
+            a.cfg.save()
+            assert restarted(tmp_path / "Alice").ptt_vks == [0x11, 0x78], "and a combination comes back"
+    run(go(), 60)
+
+
+def test_a_combination_works_as_the_push_to_talk_key(tmp_path):
+    async def go():
+        async with Scene(tmp_path) as sc:
+            a = await sc.add("Alice", at=(0, 0), cfg={"audio": {"mode": "ptt"}})
+            pa, held = sc.pages["Alice"], set()
+            tx = lambda: [c["enabled"] for c in pa.cmds if c["cmd"] == "tx"][-1]       # noqa: E731
+            a.ptt.sampler = lambda vk: vk in held
+            a._on_ui({"cmd": "ptt_key", "wow": "ALT F9"})
+            held.add(0x78); await asyncio.sleep(0.2)
+            assert tx() is False, "F9 alone does not talk"
+            held.add(0x12)
+            await until(lambda: tx() is True, 3, "Alt + F9 held: talking")
+            held.discard(0x78)
+            await until(lambda: tx() is False, 3, "one let go: not talking")
+    run(go(), 60)
+
+
+def test_a_single_key_from_before_combinations_is_kept(tmp_path):
+    for old, vks, label in (({"ptt_code": "", "ptt_vk": 5, "ptt_label": "Mouse 4 (back)"}, [5], "Mouse 4 (back)"), ({"ptt_code": "F10", "ptt_vk": 0x79, "ptt_label": "F10"}, [0x79], "F10")):
+        home = tmp_path / label[:3]
+        home.mkdir()
+        (home / "config.json").write_text(json.dumps({"config_version": 6, "audio": dict(old, mode="open")}), encoding="utf-8")
+        a = restarted(home)
+        assert a.ptt_vks == vks and a.ptt_label == label and "ptt_vk" not in a
 
 
 def test_boost_and_the_noise_gate_reach_the_page_the_game_and_the_config(tmp_path):
@@ -221,7 +319,7 @@ def test_two_quick_presses_of_the_key_with_an_open_microphone_are_two_toggles(tm
     second press of the mute key: tapping it twice quickly mutes and unmutes."""
     async def go():
         async with Scene(tmp_path) as sc:
-            a = await sc.add("Alice", at=(0, 0), cfg={"audio": {"mode": "open", "ptt_vk": 0x78}})
+            a = await sc.add("Alice", at=(0, 0), cfg={"audio": {"mode": "open", "ptt_code": "F9"}})
             now, down = [100.0], [False]
             a.ptt.clock = lambda: now[0]
             a.ptt.sampler = lambda vk: down[0]

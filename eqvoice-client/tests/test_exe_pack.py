@@ -32,7 +32,7 @@ def test_the_exe_pack_is_the_exe_the_address_and_a_readme(tmp_path, fake_exe):
         readme = zf.read("EqVoice/README.txt").decode("ascii")
         assert b"s3cretcode" not in zf.read("EqVoice/README.txt") and b"s3cretcode" not in zf.read("EqVoice/VERSION")
     assert "\r\n" in readme and all(ord(c) < 128 for c in readme), "plain text any Notepad shows correctly"
-    for must in ("Double-click  EqVoice.exe", "Extract All", "More info", "/eqvc", "Right-click", "Save report", "Check my connection", "ClassicAPI"):
+    for must in ("double-click  EqVoice.exe", "Extract All", "More info", "/eqvc", "Right-click", "Copy diagnostics", "Check my connection", "ClassicAPI"):
         assert must in readme, must
     assert ".bat" not in readme and "Python" not in readme, "nothing about scripts or Python: that is the point"
 

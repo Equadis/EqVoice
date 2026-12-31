@@ -3,7 +3,7 @@
 Opt-in proximity voice chat for OctoWoW (WoW 1.12.1): walk near another player who runs EqVoice and you can
 talk; walk away and the call fades out. Players need share nothing but a realm: no group, guild, friend list,
 room or nameplates. Peer-to-peer WebRTC audio, a tiny hub that never touches voice, no OctoWoW server access, no
-DLL, no coordinates sent anywhere.
+coordinates sent anywhere.
 
 **How strangers find each other.** The hub keeps a roster of the characters online on each realm. Your desktop
 client hands the roster's names to the addon (a file in the game folder); the addon looks each name up in the game
@@ -21,9 +21,8 @@ the Cloudflare deployment (`eqvoice-signalling-cf/DEPLOY.md`: prepared, **not de
 
 ## Install (players)
 
-Unzip and double-click **`EqVoice.exe`**: it finds the game, adds the addon and opens its window. In the game, click the small EqVoice
-button (or type `/eqvc`) for the voice panel: open mic by default, mute, push to talk, volume, who is near. Nothing else to install (no
-Python); `docs/11-install-and-ingame-ui.md` has the details, the commands and how the exe is built (`python tools/build_exe.py`).
+Add **EqVoice** in EqUpdater, or run `EqVoice-Setup.exe`. It starts with the game and ends with it. In the game, `/eqvc` opens the voice
+panel: open mic by default, mute, push to talk, volume, who is near. Nothing else to install (no Python); `docs/11-install-and-ingame-ui.md` has the details, the commands and how the exe is built (`python tools/build_exe.py`).
 
 ## Try it without WoW (5 minutes)
 

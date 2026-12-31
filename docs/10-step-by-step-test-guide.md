@@ -74,7 +74,7 @@ Send `D:\EqVoice\dist\EqVoice-test-pack.zip` (one file) with:
 >    Click it (or type /eqvc) for the voice panel.
 > 4. Walk up to **<my character>** (I'll tell you where; stay within 10 yards). Your microphone is open: just talk, and I will too. We should hear each other, both ways.
 > 5. Walk away from me in a straight line: my voice should stay full to about 30 yards, be quiet by 70 and gone by 85 (a shout stays full to about 45). Close up we should sound louder (twice as loud right next to each other), easing smoothly back to normal by 10 yards, with no sudden jump. Walk back: it returns.
-> 6. When done (or if anything failed): in the EqVoice window scroll down to Diagnostics, press **Save report**, and send me the zip it puts on your Desktop.
+> 6. When done (or if anything failed): in the EqVoice window scroll down to Diagnostics, press **Copy diagnostics**, and paste it to me.
 
 Coordinate by text or voice chat (Discord). Agree on a meeting spot before they log in.
 
@@ -88,7 +88,7 @@ Coordinate by text or voice chat (Discord). Agree on a meeting spot before they 
 | Walk back in range. | | the call comes back by itself |
 
 ### B4. Read the verdict (it's one line on each side)
-`webrtc_result` in the live window, and `logs\eqvoice.log` on both PCs:
+`webrtc_result` in the live window, and in the log view of the friend's EqVoice window:
 
 | `result=` | Meaning | What to do |
 |---|---|---|
@@ -103,14 +103,10 @@ a symmetric or carrier-grade NAT; needs a TURN relay, which I can add), `dropped
 "cone" is good, "symmetric" is why direct fails, "udp_blocked" means no UDP at all.
 
 ### B5. End and collect
-1. Friend: in the EqVoice window press **Save report** (under Diagnostics) and send you the zip it puts on their Desktop.
+1. Friend: in the EqVoice window press **Copy diagnostics** (under Diagnostics) and paste it to you.
 2. You: Ctrl+C in the `realtest` terminal (this ends the tunnel, the hub and your client, and prints your checklist and your verdict). Don't close it before the friend has finished.
-3. Put the friend's zip somewhere on this PC, then:
-   ```
-   python tools\realtest.py report --friend "<path to their EqVoice-logs-....zip>"
-   ```
-   It prints the 20-step checklist with both sides and **WebRTC result per call** (path, ICE pair, rtt, jitter, loss, set-up time for both).
-4. Send me that output (and the friend's NETCHECK screenshot if anything was off).
+3. `python tools\realtest.py report` prints the 20-step checklist and **WebRTC result per call** (path, ICE pair, rtt, jitter, loss, set-up time) again.
+4. Send me that output and what the friend pasted (and the friend's NETCHECK screenshot if anything was off).
 
 ### B6. If it fails
 * Nothing connects at all: friend presses **Check my connection** in the window; `hub FAIL` means they cannot reach the address (typo in the pack, or your terminal window was closed).
@@ -151,13 +147,9 @@ and `ClassicAPI.dll` loaded (each friend can check with `/ev diag api`: it must 
 | 10. **Set up mic** (each person, once) | all | the overlay asks for silence, talking, a shout; the result says the noise gate's new level |
 
 ### C3. Collect
-1. Each friend presses **Save report** in the EqVoice window and sends you the zip on their Desktop.
-2. You Ctrl+C in the `realtest` terminal, then give the report **one `--friend` per friend**:
-   ```
-   python tools\realtest.py report --friend "<friend A's zip>" --friend "<friend B's zip>"
-   ```
-   It lists the checklist with every client (yours and "friend", "friend2", ...) and the WebRTC result for every call.
-3. Send me that output, and tell me anything that sounded wrong (who, when, how far apart).
+1. Each friend presses **Copy diagnostics** in the EqVoice window and pastes it to you.
+2. You Ctrl+C in the `realtest` terminal: it prints the checklist and the WebRTC result for every call of yours.
+3. Send me all of that, and tell me anything that sounded wrong (who, when, how far apart).
 
 Things to watch for: a call that never forms between two friends (they are both behind strict NATs: look for `FAILED` in `webrtc_result`); a friend whose panel says
 "0 players in range" while the others see them (their game is missing `nampower.dll` or `ClassicAPI.dll`, see above); more than about five calls on one PC

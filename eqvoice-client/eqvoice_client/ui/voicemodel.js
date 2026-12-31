@@ -68,7 +68,7 @@
     return Math.pow(boost, 0.5 * (1 + Math.cos(Math.PI * t)));
   }
 
-  // `whisper`: the speaker holds the whisper key: they are heard as if twice as far away (the range is halved, as in Simple Voice Chat)
+  // `whisper`: the speaker holds the whisper key of EqVoice 1.0.1 (since removed): they are heard as if twice as far away (the range is halved, as in Simple Voice Chat)
   // `quiet` (0..1): the speaker is speaking quietly: heard as if up to `curve.quiet` (1.6) times as far away, so a quiet voice carries less far
   function curveGain(dist0, curve, loudness, whisper, quiet) {
     const qm = 1 + clamp(quiet || 0, 0, 1) * ((curve.quiet || 1) - 1);

@@ -10,13 +10,11 @@ cross). No TURN relay is involved; this only reports what plain NAT traversal ca
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import socket
 import struct
 import time
-from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from .netdiag import ip_class
 
@@ -172,13 +170,12 @@ def mask(addr: tuple, show: bool) -> str:
     return "%s:%d" % (ip, port) if show else "%s address, port %d" % (ip_class(ip), port)
 
 
-def run(signalling_url: str, join_code: str = "", show_ips: bool = False, report: Optional[Path] = None) -> int:
-    lines = []
+def to_console(line: str) -> None:
+    print(line, flush=True)
 
-    def say(s=""):
-        lines.append(s)
-        print(s, flush=True)
 
+def run(signalling_url: str, join_code: str = "", show_ips: bool = False, say: Callable[[str], None] = to_console) -> int:
+    """The whole check; ``say`` gets it line by line. 0 when everything is ready for a voice test."""
     say("EqVoice network check")
     say("")
     hub = asyncio.run(hub_check(signalling_url, join_code))
@@ -194,7 +191,7 @@ def run(signalling_url: str, join_code: str = "", show_ips: bool = False, report
             say("  stun         OK    %-28s saw %s (%d ms)" % (r["server"], mask(r["mapped"], show_ips), r["rtt_ms"]))
         else:
             say("  stun         FAIL  %-28s %s" % (r["server"], r["error"]))
-    code, ok, text = verdict(stun, local_address())
+    _code, ok, text = verdict(stun, local_address())
     say("  nat          %s  %s" % ("OK  " if ok else "WARN", text))
     vpns = vpn_adapters(active_adapters())
     if vpns:
@@ -204,12 +201,4 @@ def run(signalling_url: str, join_code: str = "", show_ips: bool = False, report
     say("")
     allok = hub["ok"] and ok
     say("RESULT: " + ("ready for a voice test." if allok else "fix the FAIL/WARN lines above first, or send this text to whoever is running the test."))
-    if report is not None:
-        try:
-            report.parent.mkdir(parents=True, exist_ok=True)
-            report.write_text(time.strftime("%Y-%m-%d %H:%M:%S") + "\n" + "\n".join(lines) + "\n" + json.dumps(
-                {"hub": hub, "nat": code, "stun": [{k: (v if k != "mapped" else ip_class(v[0]) if v else None) for k, v in r.items()}
-                                                   for r in stun]}) + "\n", encoding="utf-8")
-        except OSError:
-            pass
     return 0 if allok else 1

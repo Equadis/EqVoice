@@ -10,12 +10,10 @@
     python tools/realtest.py stop                   end a run that is still going (its hub, clients and voice windows)
     python tools/realtest.py run --tunnel           also reach the hub from the internet (Cloudflare quick tunnel, needs cloudflared),
                                                     build the friend's zip, and print live connection lines (two-PC test)
-    python tools/realtest.py report --friend LOGS   add the friend's SEND-LOGS zip (or folder) to the checklist
-                                                    (a test with three or more people: --friend once for each friend)
 
 `run` waits for `CustomData\\eqvoice-<Character>.txt` files that the addon writes (a fresh one per logged-in
 character, including two game instances sharing one folder) and starts a client for each. Everything is logged
-under D:\\Octowow\\.eco-work\\realtest\\ (hub.log, home-<Character>\\logs\\eqvoice.log). Ctrl+C stops it all
+under D:\\Octowow\\.eco-work\\realtest\\ (run-<time>\\hub.log and client-<Character>.out). Ctrl+C stops it all
 and prints the final checklist.
 
 The two clients share your microphone and speakers: use headphones, and note the push-to-talk keys differ
@@ -35,7 +33,6 @@ import subprocess
 import sys
 import time
 import urllib.request
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -193,7 +190,7 @@ def doctor(wow: Path) -> int:
     ins = [f.name for f in data.glob("eqvoice-in*.txt")] if data.exists() else []
     plain = data / "eqvoice-in.txt"
     if plain.exists():
-        say("      CustomData\\eqvoice-in.txt holds %r: the plain test text. `/ev diag inbox` should print it and say it is not a roster file." %
+        say("      CustomData\\eqvoice-in.txt holds %r: the plain test text. The game ignores it (it is not a roster file)." %
             plain.read_text(encoding="utf-8", errors="replace")[:40])
     fresh = character_files(wow, 3600)
     say("      per-character files seen in the last hour: %s" % (", ".join(sorted(fresh)) or "none (the new addon has not run yet)"))
@@ -275,49 +272,34 @@ def start_client(name: str, index: int, wow: Path, run_dir: Path, args, legacy: 
         cmd += ["--fake-media"]
     if args.headless:
         cmd += ["--headless", "--fake-media", "--mute-audio"]
-    log = open(run_dir / ("client-%s.out" % name), "w", encoding="utf-8")
+    log = open(run_dir / ("client-%s.out" % name), "a", encoding="utf-8")            # EqVoice keeps no log: what it prints is caught here
     say("  starting the desktop client for %s: window at http://127.0.0.1:%d/?token=%s, push-to-talk key %s" % (
         name, 17421 + index, token, PTT_CODES[index % len(PTT_CODES)]))
     listed = run_dir / "clients.txt"
     if name not in (listed.read_text(encoding="utf-8").split() if listed.exists() else []):
         with open(listed, "a", encoding="utf-8") as f:
             f.write(name + "\n")
-    return subprocess.Popen(cmd, cwd=str(ROOT / "eqvoice-client"), stdout=log, stderr=subprocess.STDOUT)
+    return subprocess.Popen(cmd, cwd=str(ROOT / "eqvoice-client"), stdout=log, stderr=subprocess.STDOUT,
+                            env=dict(os.environ, PYTHONIOENCODING="utf-8"))
 
 
-def friend_client(path, label: str = "friend") -> "pr.Client":
-    """A friend's client from their SEND-LOGS zip, or a folder holding logs/eqvoice.log. ``label`` names it in the report."""
-    p = Path(path)
-    names = ("eqvoice.log", "octovoice.log")             # a friend still on the build from before the rename sends the old name
-    if p.is_dir():
-        logs = p / "logs"
-        found = next((logs / n for n in names if (logs / n).exists()), None) if logs.exists() else None
-        text = pr.read_log(found) if found else pr.read_log(p)
-    else:
-        with zipfile.ZipFile(p) as z:
-            parts = []
-            for n in sorted(x for x in z.namelist() if any(x.startswith("logs/" + base) for base in names)):
-                parts.append(z.read(n).decode("utf-8", "replace"))
-            text = "\n".join(reversed(parts))            # eqvoice.log.3 ... eqvoice.log: oldest first
-    return pr.Client(label, pr.parse(text))
-
-
-def webrtc_report(homes: dict, extra: list = ()) -> str:
-    clients = [pr.Client(name, pr.parse(pr.read_log(home))) for name, home in homes.items()] + list(extra)
+def webrtc_report(logs: dict) -> str:
+    clients = [pr.Client(name, pr.parse(pr.read_log(f))) for name, f in logs.items()]
     return pr.webrtc_block(clients) if clients else ""
 
 
-def current_report(homes: dict, hub_log: Path, test_names: list, extra: list = ()) -> list:
-    clients = [pr.Client(name, pr.parse(pr.read_log(home))) for name, home in homes.items()] + list(extra)
+def current_report(logs: dict, hub_log: Path, test_names: list) -> list:
+    """The checklist from what each client printed (``logs``: character -> file) and the hub's trace."""
+    clients = [pr.Client(name, pr.parse(pr.read_log(f))) for name, f in logs.items()]
     hub = [e for e in pr.parse(pr.read_log(hub_log), since_start=False) if e.who == "hub"] if hub_log.exists() else []
     return pr.evaluate(clients, hub, test_names) if clients else []
 
 
-def engine_warnings(homes: dict) -> list:
+def engine_warnings(logs: dict) -> list:
     """[(character, problem, detail)] from every client's media_warning trace lines."""
     out = []
-    for name, home in homes.items():
-        for e in pr.parse(pr.read_log(home)):
+    for name, f in logs.items():
+        for e in pr.parse(pr.read_log(f)):
             if e.who == "desktop" and e.event == "media_warning":
                 out.append((name, e.get("problem", "?"), e.get("detail", "")))
     return out
@@ -331,16 +313,15 @@ class Feed:
     def __init__(self):
         self.pos: dict = {}
 
-    def new_lines(self, homes: dict) -> list:
+    def new_lines(self, logs: dict) -> list:
         out = []
-        for name, home in homes.items():
-            f = Path(home) / "logs" / "eqvoice.log"
+        for name, f in logs.items():
             try:
-                size = f.stat().st_size
+                size = Path(f).stat().st_size
             except OSError:
                 continue
             at = self.pos.get(name)
-            if at is None or size < at:                 # first look (skip the past) or the log rotated
+            if at is None or size < at:                 # first look (skip the past) or a new file
                 self.pos[name] = size if at is None else 0
                 at = self.pos[name]
             if size <= at:
@@ -382,7 +363,7 @@ def run(args) -> int:
     run_dir = RUNS / time.strftime("run-%Y%m%d-%H%M%S")
     run_dir.mkdir()
     (RUNS / "latest.txt").write_text(str(run_dir), encoding="utf-8")
-    procs, homes = [], {}
+    procs, logs = [], {}
     test_names = [n for n in (args.test_roster or "").split(",") if n.strip()]
     stale = browser.kill_profile(RUNS)
     if stale:
@@ -428,7 +409,7 @@ def run(args) -> int:
                         idx = slots.setdefault(name, len(slots))
                         started[name] = start_client(name, idx, wow, run_dir, args)
                         procs.append(started[name])
-                        homes[name] = RUNS / ("home-" + name)
+                        logs[name] = run_dir / ("client-%s.out" % name)
             if not started and time.time() - t0 > 25:
                 for wow in wows:
                     plain = wow / "CustomData" / "eqvoice.txt"
@@ -437,24 +418,24 @@ def run(args) -> int:
                         say("  starting one client on the plain files (fine for one game; two games in one folder need the per-character files)")
                         started["game"] = start_client("game", 0, wow, run_dir, args, legacy=True)
                         procs.append(started["game"])
-                        homes["game"] = RUNS / "home-game"
+                        logs["game"] = run_dir / "client-game.out"
                         break
             if not started and time.time() - t0 > 60 and int(time.time() - t0) % 30 == 0:
                 say("  ... no fresh eqvoice file after %d s. Is the NEW addon loaded (/reload) and the character in the world?" % (time.time() - t0))
                 time.sleep(1.1)
             time.sleep(2.0)
-            steps = current_report(homes, run_dir / "hub.log", test_names)
+            steps = current_report(logs, run_dir / "hub.log", test_names)
             for s in steps:
                 key = s.status
                 if shown.get(s.n) != key and s.status in (pr.PASS, pr.FAIL):
                     shown[s.n] = key
                     say("  step %2d %-8s %s%s" % (s.n, s.status, s.title, ("  [" + s.evidence + "]") if s.evidence and s.status == pr.PASS else ""))
-            for name, problem, detail in engine_warnings(homes):
+            for name, problem, detail in engine_warnings(logs):
                 if (name, problem) not in warned:
                     warned.add((name, problem))
                     say("  !! %s: %s" % (name, detail))
             if feed is not None:
-                for ln in feed.new_lines(homes):
+                for ln in feed.new_lines(logs):
                     say(ln)
             if steps:
                 nxt = next((s for s in steps if s.status in (pr.NOT_YET, pr.FAIL)), None)
@@ -475,10 +456,10 @@ def run(args) -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        steps = current_report(homes, run_dir / "hub.log", test_names)
+        steps = current_report(logs, run_dir / "hub.log", test_names)
         report = pr.render(steps, "FINAL CHECKLIST") if steps else "no client was started"
         if steps:
-            report += "\n\n" + webrtc_report(homes)
+            report += "\n\n" + webrtc_report(logs)
         for p in procs:
             kill_tree(p)
         browser.kill_profile(RUNS)                  # the media engines: a taskkill of the client does not always reach them
@@ -490,22 +471,14 @@ def run(args) -> int:
     return 0
 
 
-def report(run_dir_arg, friends=None) -> int:
-    """``friends``: one SEND-LOGS zip or folder per friend (a test with three or more people has two or more of them)."""
-    if isinstance(friends, (str, Path)):
-        friends = [friends]
-    friends = list(friends or [])
+def report(run_dir_arg) -> int:
     run_dir = Path(run_dir_arg) if run_dir_arg else Path((RUNS / "latest.txt").read_text(encoding="utf-8").strip())
-    listed = run_dir / "clients.txt"
-    names = [n for n in listed.read_text(encoding="utf-8").split() if n] if listed.exists() else []
-    homes = {n: RUNS / ("home-" + n) for n in names} or {p.name[5:]: p for p in RUNS.glob("home-*")}
-    extra = [friend_client(f, "friend" if i == 0 else "friend%d" % (i + 1)) for i, f in enumerate(friends)]
-    steps = current_report(homes, run_dir / "hub.log", [], extra)
-    with_logs = "" if not friends else (" (with the friend's logs)" if len(friends) == 1 else " (with %d friends' logs)" % len(friends))
-    say(pr.render(steps, "checklist for %s%s" % (run_dir, with_logs)) if steps else "no clients found")
+    logs = {f.stem[len("client-"):]: f for f in sorted(run_dir.glob("client-*.out"))}
+    steps = current_report(logs, run_dir / "hub.log", [])
+    say(pr.render(steps, "checklist for %s" % run_dir) if steps else "no clients found")
     if steps:
         say("")
-        say(webrtc_report(homes, extra))
+        say(webrtc_report(logs))
     return 0 if steps and all(s.status in (pr.PASS, pr.NA) for s in steps) else 1
 
 
@@ -525,7 +498,6 @@ def main(argv=None) -> int:
                     help="two-PC test: reach the hub from the internet through a Cloudflare quick tunnel (needs cloudflared; adds a "
                          "join code), build dist/EqVoice-test-pack.zip for the friend, print live connection lines")
     ap.add_argument("--only", default="", help="NAME,NAME: start clients only for these characters (the others stay offline)")
-    ap.add_argument("--friend", action="append", default=None, help="report: a friend's SEND-LOGS zip or folder (give it once for each friend)")
     a = ap.parse_args(argv)
     if a.tunnel and not a.join_code:
         a.join_code = secrets.token_hex(4)
@@ -535,7 +507,7 @@ def main(argv=None) -> int:
     if a.command == "doctor":
         return max(doctor(Path(w)) for w in a.wow_dir)
     if a.command == "report":
-        return report(a.run_dir, a.friend)
+        return report(a.run_dir)
     if a.command == "stop":
         say("stopped %d process(es)" % stop_all())
         return 0

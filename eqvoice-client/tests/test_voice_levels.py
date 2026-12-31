@@ -22,14 +22,6 @@ def test_how_you_sound_reaches_the_game_only_while_you_can_be_heard(tmp_path):
             await until(lambda: read_status(game).fields["vl"] == "1", 5, "speaking")
             await pa.ws.send_json(mic(0.9, 2))
             await until(lambda: read_status(game).fields["vl"] == "2", 5, "a raised voice")
-            a._on_whisper(True)
-            await until(lambda: read_status(game).fields["vl"] == "1", 5, "active whisper uses the quiet icon")
-            await pa.ws.send_json(mic(0.0, 0))
-            await until(lambda: read_status(game).fields["vl"] == "0", 5, "silent whisper key does not show speech")
-            await pa.ws.send_json(mic(0.9, 2))
-            await until(lambda: read_status(game).fields["vl"] == "1", 5, "whispering again")
-            a._on_whisper(False)
-            await until(lambda: read_status(game).fields["vl"] == "2", 5, "normal level returns on release")
             a._on_ui({"cmd": "mute", "value": True})
             await until(lambda: read_status(game).fields["vl"] == "0", 5, "muted: nobody hears you, so the icon does not say you are shouting")
             a._on_ui({"cmd": "mute", "value": False})
@@ -151,29 +143,4 @@ def test_a_meter_on_screen_gets_the_level_many_times_a_second_not_at_the_tick(tm
                 seen.add(read_status(game).fields.get("gl"))
             print("\n[meter] distinct levels the game saw in 0.7 s: %d" % len(seen))
             assert len(seen) >= 8, "the file follows the page about every 50 ms (the 0.25 s tick alone would show at most 3): %r" % sorted(seen)
-    run(go(), 90)
-
-
-def test_the_save_logs_button_makes_the_zip_and_the_game_is_told_its_name(tmp_path, monkeypatch):
-    from eqvoice_client import installer
-    made = []
-
-    def fake_report(cfg, dest_dir=None):
-        p = tmp_path / "EqVoice-logs-20261108-101010.zip"
-        p.write_bytes(b"PK")
-        made.append(p)
-        return p
-    monkeypatch.setattr(installer, "make_report", fake_report)
-
-    async def go():
-        async with Scene(tmp_path) as sc:
-            a = await sc.add("Alice", at=(0, 0))
-            game = sc.games["Alice"]
-            told = []
-            a.notify_user = lambda title, text: told.append(text)
-            await until(lambda: a.ui_control is not None, 10, "panel files")
-            assert "rpt" not in read_status(game).fields
-            send(game, ("report", "1"))
-            await until(lambda: read_status(game).fields.get("rpt") == "EqVoice-logs-20261108-101010.zip", 5, "the game is told the file's name")
-            assert made and told and "Discord" in told[0] and "EqVoice-logs-20261108-101010.zip" in told[0], told
     run(go(), 90)

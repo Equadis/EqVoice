@@ -1,20 +1,16 @@
 """tools/pipeline_report.py: it must say exactly which boundary a run stopped at, and it must understand the real
 addon's words (run through LuaJIT here) as well as the desktop client's and the hub's."""
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from eqvoice_client.bridge.filesource import split_file
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import pipeline_report as pr  # noqa: E402
 
-LUAJIT = shutil.which("luajit")
 T = [0]
 
 
@@ -60,28 +56,6 @@ def test_parse_reads_quoted_values_and_bare_hub_lines():
     ev = pr.parse('TRACE hub link_down a=Alice b=Bobby why="the two distances disagree (5.0 vs 40.0)"\nTRACE hub left character=Alice', since_start=False)
     assert ev[0].event == "link_down" and ev[0].get("why") == "the two distances disagree (5.0 vs 40.0)", "wrangler prints no timestamp"
     assert ev[1].get("character") == "Alice"
-
-
-@pytest.mark.skipif(LUAJIT is None, reason="luajit is not installed")
-def test_the_real_addons_words_satisfy_the_report():
-    out = subprocess.run([LUAJIT, str(ROOT / "eqvoice-addon" / "tests" / "trace_sample.lua")], capture_output=True, encoding="utf-8",
-                         errors="replace", cwd=str(ROOT / "eqvoice-addon"), timeout=60)
-    assert out.returncode == 0, out.stderr
-    _, traces = split_file(out.stdout)
-    assert len(traces) >= 10, "the addon narrated its run"
-    desk = [
-        line("desktop", "start"), line("desktop", "outbound_first_frame", source="file"),
-        line("desktop", "identity", character="Alice", realm="Testrealm", login="00000001"),
-        line("desktop", "inbound_written", path="x", seq=5, character="Alice", total=2, names="Bobby,Carol"),
-        line("desktop", "inbound_acked", seq=5, by_the_game_after_s=0.9),
-        line("desktop", "distance", name="Bobby", yards=18.4, inside_radius="yes"),
-    ] + [addon(t[2]) for t in traces]
-    steps = {s.n: s for s in pr.evaluate([client("Alice", desk)], [], test_names=["Bobby"])}
-    assert steps[7].status == pr.PASS, steps[7].evidence
-    assert steps[8].status == pr.PASS and "Bobby at 18.4 yd" in steps[8].evidence, steps[8].evidence
-    assert steps[9].status == pr.PASS, "the addon's `outbound: ... Bobby 18.4 yd` line is understood"
-    assert steps[10].status == pr.PASS
-    assert steps[11].status == pr.NA, "one client cannot cover the second-player steps"
 
 
 def two_clients(extra_a=(), extra_b=(), realm_b="Realm"):
@@ -140,10 +114,9 @@ def test_a_skipped_step_is_a_fail_not_just_not_yet():
 
 
 def test_render_and_exit_code(tmp_path, capsys):
-    log = tmp_path / "logs"
-    log.mkdir()
-    (log / "eqvoice.log").write_text("\n".join(healthy_start("Alice")), encoding="utf-8")
-    rc = pr.main(["--client", str(tmp_path)])
+    out = tmp_path / "client-Alice.out"
+    out.write_text("\n".join(healthy_start("Alice")), encoding="utf-8")
+    rc = pr.main(["--client", str(out)])
     out = capsys.readouterr().out
     assert rc == 1 and "FIRST BOUNDARY NOT REACHED" in out and " 1  PASS" in out
 
@@ -206,30 +179,6 @@ def test_a_client_started_after_the_games_still_proves_steps_7_and_8():
     w = line("desktop", "inbound_written", path="x", seq=5, character="Alice", total=1, names="Bobby")
     steps = pr.evaluate(two_clients([w], [w.replace("Alice", "Bobby").replace("names=Bobby", "names=Alice")]), [])
     assert steps[6].status != pr.PASS
-
-
-def test_a_friends_send_logs_zip_joins_the_checklist(tmp_path):
-    """Two-PC test: my side is a local client and the hub log; the friend's side arrives as the zip SEND-LOGS.bat made."""
-    import zipfile
-    import realtest
-    up = lambda other: line("desktop", "webrtc", name=other, ice="connected", connection="connected")    # noqa: E731
-    mine = client("Alice", healthy_start("Alice", other="Bobby") + [up("Bobby"), line("desktop", "webrtc_path", name="Bobby", path="direct-nat")])
-    theirs = healthy_start("Bobby", other="Alice") + [up("Alice")]
-    z = tmp_path / "EqVoice-logs-1.zip"
-    with zipfile.ZipFile(z, "w") as zf:
-        zf.writestr("logs/eqvoice.log.1", "\n".join(theirs[:2]))               # rotated part: older lines
-        zf.writestr("logs/eqvoice.log", "\n".join(theirs[2:]))
-        zf.writestr("system.txt", "time: now")
-    friend = realtest.friend_client(z)
-    friend_dir = tmp_path / "unzipped" / "logs"
-    friend_dir.mkdir(parents=True)
-    (friend_dir / "eqvoice.log").write_text("\n".join(theirs), encoding="utf-8")
-    hub = pr.parse("\n".join([line("hub", "registered", character="Alice"), line("hub", "registered", character="Bobby"),
-                              line("hub", "link_up", a="Alice", b="Bobby", distance=12)]), since_start=False)
-    for fr in (friend, realtest.friend_client(tmp_path / "unzipped")):
-        steps = pr.evaluate([mine, fr], hub)
-        assert steps[3].status == pr.PASS and "Bobby" in steps[3].evidence, steps[3].evidence
-        assert steps[5].status == pr.PASS and steps[11].status == pr.PASS and steps[12].status == pr.PASS
 
 
 def test_the_webrtc_block_names_how_every_call_was_carried():

@@ -1,16 +1,22 @@
-"""What a double-click on EqVoice.exe does: set everything up, then run.
+"""What EqVoice.exe does. It belongs to a running game: it starts with it and ends with it.
 
-    1. one copy at a time
+The game starts it: EqVoice.dll, which the game's mod loader loads, runs ``EqVoice.exe --game-pid <the game's process id>`` when the game starts, however
+the game was started. Nothing is set to start with Windows and nothing stays behind when the game is closed.
+
+    1. one copy per game window
     2. the voice server's address (hub.txt beside the exe, or built into it)
-    3. the game folder: found by itself (running game, registry, the usual places), otherwise the player is asked once
-    4. the addon is copied into the game (asking for administrator rights only if Windows says it must)
+    3. the game folder: the one the game runs from
+    4. the addon in the game is brought up to date
     5. the icon goes into the system tray (no taskbar button, no window: the settings are in the game); the voice engine, a browser kept out of
-       sight, runs only while a game is being played. Without a tray icon the window is the program, as before: closing it quits EqVoice
-    6. the first time only: a balloon from the tray icon saying where EqVoice is and that the game will show a short setup
+       sight, runs only while a character is in the world. Without a tray icon the window is the program: closing it quits EqVoice
+    6. when the game has closed, the addon is switched on for characters that had it off (the game keeps that list to itself while it runs), and
+       EqVoice ends
+
+Started by hand while a game is open it does the same for that game. Started by hand without one it says that it starts by itself, and ends.
 
 With arguments (--netcheck, --no-browser, the test flags) it is the ordinary command-line client, with the server address filled in
-from hub.txt when none is given. Everything the player must read is a message box, because the exe has no console window.
-Whatever goes wrong is written to <home>\\logs\\crash.txt and shown in words, not as a traceback.
+from hub.txt when none is given. The game may be full screen, so nothing at start waits for a click: what the player should know is said by the tray icon.
+Whatever goes wrong is shown in words. Nothing is logged to disk: a test that wants to read along captures the program's output.
 """
 from __future__ import annotations
 
@@ -19,58 +25,38 @@ import logging
 import os
 import subprocess
 import sys
+import time
 import traceback
 from pathlib import Path
 from typing import Optional
 
-from . import __version__, installer, tray
+from . import __version__, installer, procs, tray
 from .app import UI_DIR, App
-from .config import DEFAULTS, Config, default_home
+from .config import DEFAULTS, Config, default_home, remove_old_logs
 from .logbuf import setup_logging
 
 log = logging.getLogger("eqvoice.launcher")
 TITLE = "EqVoice"
-BUILD_LABEL = "EqVoice %s" % __version__          # what the logs, the tray menu and the installer call this build
+BUILD_LABEL = "EqVoice %s" % __version__          # what the tray menu and the installer call this build
 
-WELCOME = ("EqVoice is set up.\n\n"
-           "In the game:\n"
-           "  1. Log in to your character (if you are already in, type /reload once).\n"
-           "  2. A small microphone button appears beside the little menu buttons at the bottom of the screen. Click it, or type /eqvc, for the voice panel.\n"
-           "  3. Walk up to someone else who uses EqVoice and talk. Your microphone is open: mute with the button's right-click.\n\n"
-           "EqVoice lives in the system tray (by the clock; Windows may keep a new icon under the little ^ arrow: drag it out to keep it in view). "
-           "Double-click that icon to open the EqVoice window again. Closing the window does not turn voice off; to quit, right-click the icon and choose Quit EqVoice.")
+NO_GAME = ("EqVoice starts by itself when you start WoW, and closes when you close it.\n\nThere is nothing to open here: just start the game.")
 
 
 def switched_off_text(names: list) -> str:
-    """The game is open and EqVoice is switched off for these characters: the one thing a player must do by hand."""
-    shown = ", ".join(names[:6]) + (" and %d more" % (len(names) - 6) if len(names) > 6 else "")
-    return ("EqVoice is switched OFF in the game for: %s.\n\n"
-            "Until it is switched on, /eqvc does nothing for that character. To switch it on:\n"
-            "  1. In the game press Esc, then Log Out, to get to the character screen.\n"
-            "  2. Click AddOns (bottom left), tick EqVoice, click Okay, and log in again.\n\n"
-            "Or close the game, close EqVoice, and double-click EqVoice again: it switches itself on for every character." % shown)
+    """Characters whose addon list says EqVoice is off, while the game is open and keeps that list to itself."""
+    shown = ", ".join(names[:3]) + (" and %d more" % (len(names) - 3) if len(names) > 3 else "")
+    return "The EqVoice addon is off for %s. It is switched on when you close the game, or tick it under AddOns on the character screen." % shown
 
 
-def fix_std_streams(home: Path) -> None:
-    """A windowed exe has no console: sys.stdout and sys.stderr are None. Point them somewhere real so nothing that prints can crash."""
-    if sys.stdout is not None and sys.stderr is not None:
-        return
-    try:
-        logs = Path(home) / "logs"
-        logs.mkdir(parents=True, exist_ok=True)
-        console = logs / "console.txt"
-        try:
-            if console.exists() and console.stat().st_size > 1_000_000:               # (it only ever grew: the last megabyte is kept)
-                os.replace(console, logs / "console.old.txt")
-        except OSError:
-            pass
-        sink = open(console, "a", encoding="utf-8", errors="replace", buffering=1)
-    except OSError:
-        sink = open(os.devnull, "w")
+def fix_std_streams() -> bool:
+    """A windowed exe has no console: sys.stdout and sys.stderr are None, and anything that prints would crash. Give them the null device.
+    True when somebody is reading along (a console, or a test that captures the output)."""
+    captured = sys.stderr is not None
     if sys.stdout is None:
-        sys.stdout = sink
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
     if sys.stderr is None:
-        sys.stderr = sink
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    return captured
 
 
 MAX_COPIES = 4                                     # copies of EqVoice at once on one PC (one per game window)
@@ -123,38 +109,59 @@ def with_hub(argv: list) -> list:
     return out
 
 
-def ensure_game(cfg: Config, admin_retry: bool = True) -> Optional[Path]:
-    """Find the game and install the addon; shows its own messages. Returns the game folder, or None if the player gave up."""
-    wow = installer.find_wow_dir(cfg.bridge.wow_dir, ask=_ask_for_game)
+def ensure_game(cfg: Config, wow: Optional[Path] = None) -> tuple:
+    """The game folder (``wow``: where the running game is) with the addon up to date in it, and the things the player should be told, as short
+    lines. The folder is None when there is none. Nothing here asks or waits: the game is running."""
+    wow = wow or installer.find_wow_dir(cfg.bridge.wow_dir)
     if wow is None:
-        return None
+        return None, []
+    notes = []
     try:
-        res = installer.install_addon(wow)
-    except installer.InstallError as e:
-        if e.permission and admin_retry and not installer.is_admin():
-            if installer.ask_yes_no(TITLE, "EqVoice needs your permission to add its addon to your game folder:\n\n  %s\n\n"
-                                           "Windows protects that folder. Continue as administrator?" % wow):
-                if installer.relaunch_as_admin():
-                    raise SystemExit(0)
-            return None
-        installer.message(TITLE, str(e), "error")
-        return None
-    log.info(res.words())
-    on = installer.enable_addon(wow)
-    log.info(on.words())
-    if on.still_off:
-        installer.notice(TITLE, switched_off_text(on.still_off), "warn")
+        log.info(installer.install_addon(wow).words())
+        on = installer.enable_addon(wow)
+        log.info(on.words())
+        if on.still_off:
+            notes.append(switched_off_text(on.still_off))
+    except installer.InstallError as e:                       # (voice still works with the addon that setup put there)
+        notes.append(str(e))
     from .setup_app import mods_text, missing_mods
-    installer.offer_classicapi(wow)
     missing = missing_mods(wow)
     if missing:
-        installer.notice(TITLE, mods_text(wow, missing), "warn")
+        notes.append(mods_text(missing))
+    for n in notes:
+        log.warning("%s", n)
     cfg.bridge.wow_dir = str(wow)
-    return wow
+    return wow, notes
 
 
-def _ask_for_game() -> Optional[Path]:
-    return installer.pick_folder("EqVoice could not find your game. Choose the folder that contains WoW.exe")
+class Game:
+    """The game this copy belongs to: the one that started it, or, for a copy started by hand, whatever game is open."""
+
+    def __init__(self, pid: int = 0):
+        self.pid = pid                                        # 0: started by hand
+        self._all = [procs.Process(p) for p in ([pid] if pid else [p for p, _ in procs.find(installer.GAME_EXE)])]
+
+    def alive(self) -> bool:
+        return any(p.alive() for p in self._all)
+
+    def folder(self) -> Optional[Path]:
+        for p in self._all:
+            if p.path and installer.is_wow_dir(Path(p.path).parent):
+                return Path(p.path).parent
+        return None
+
+
+async def quit_with_game(app: App, game: Optional[Game], stop: "procs.StopSignal") -> None:
+    """EqVoice ends when its game has, or when a setup asks it to make room."""
+    while True:
+        if game is not None and not game.alive():
+            log.info("the game has closed: EqVoice closes too")
+            break
+        if stop.asked():
+            log.info("a setup asks EqVoice to close")
+            break
+        await asyncio.sleep(1.0)
+    app.request_quit()
 
 
 class LocalHub:
@@ -233,20 +240,9 @@ TRAY_TIP_EVERY_S = 3.0
 
 def wait_for_pid(pid: int, seconds: float = 30.0) -> None:
     """Return when the process ``pid`` has ended (or after ``seconds``): a restarted copy waits for the one it replaces to let go of the mutex."""
-    if sys.platform != "win32":
-        return
-    import ctypes
-    k32 = ctypes.windll.kernel32
-    k32.OpenProcess.restype = ctypes.c_void_p
-    k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-    k32.CloseHandle.argtypes = [ctypes.c_void_p]
-    handle = k32.OpenProcess(0x00100000, False, int(pid))            # SYNCHRONIZE
-    if not handle:
-        return                                                       # already gone
-    try:
-        k32.WaitForSingleObject(handle, int(seconds * 1000))
-    finally:
-        k32.CloseHandle(handle)
+    p = procs.Process(pid)
+    p.alive(seconds)
+    p.close()
 
 
 def restart_program(app: App) -> None:
@@ -257,7 +253,8 @@ def restart_program(app: App) -> None:
         return
     try:
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen([sys.executable, "--wait-for-pid", str(os.getpid())], close_fds=True, creationflags=flags,
+        game = ["--game-pid", str(app.game_pid)] if app.game_pid else []
+        subprocess.Popen([sys.executable, "--wait-for-pid", str(os.getpid())] + game, close_fds=True, creationflags=flags,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         log.exception("could not start a new copy")
@@ -266,17 +263,10 @@ def restart_program(app: App) -> None:
     app.request_quit()
 
 
-def open_folder(path) -> None:
-    try:
-        os.startfile(str(path))                                      # type: ignore[attr-defined]  (Windows)
-    except (OSError, AttributeError):
-        log.exception("could not open %s", path)
-
-
 def start_tray(app: App, loop, title: str = "EqVoice") -> Optional[tray.Tray]:
     """The icon in the system tray, or None where there is nowhere to put one (or the player has switched it off, `ui.tray`).
 
-    The menu is small and has no settings in it: which build this is, what EqVoice is doing, Restart, the log folder, a support report, Exit.
+    The menu is small and has no settings in it: which build this is, what EqVoice is doing, Restart, Exit.
     (The settings are in the game.) A developer build (`ui.developer`) also has "Open developer window" and opens it on a double-click."""
     if not cfg_wants_tray(app.cfg) or not tray.available():
         return None
@@ -293,12 +283,7 @@ def start_tray(app: App, loop, title: str = "EqVoice") -> Optional[tray.Tray]:
     def quit_program() -> None:
         loop.call_soon_threadsafe(app.request_quit)
 
-    def report() -> None:
-        loop.call_soon_threadsafe(lambda: asyncio.ensure_future(app._save_report()))
-
-    items = [("Restart EqVoice", lambda: loop.call_soon_threadsafe(lambda: restart_program(app))),
-             ("Open log folder", lambda: open_folder(Path(app.cfg.home) / "logs")),
-             ("Export logs", report)]
+    items = [("Restart EqVoice", lambda: loop.call_soon_threadsafe(lambda: restart_program(app)))]
     t = tray.Tray(UI_DIR / "eqvoice.ico", "EqVoice", activate, quit_program, items=items, header=BUILD_LABEL,
                   status=lambda: holder["tray"].status_text if holder.get("tray") else "",
                   open_label="Open developer window" if developer else None, quit_label="Exit EqVoice")
@@ -345,7 +330,7 @@ async def keep_tray_tip(app: App, t: "tray.Tray") -> None:
         await asyncio.sleep(TRAY_TIP_EVERY_S)
 
 
-async def run_app(cfg: Config, welcome: bool) -> int:
+async def run_app(cfg: Config, welcome: bool, game: Optional[Game] = None, notes: tuple = ()) -> int:
     local = LocalHub(cfg.signalling_url, cfg.join_code)
     keeper = None
     if local.enabled:
@@ -358,6 +343,7 @@ async def run_app(cfg: Config, welcome: bool) -> int:
         cfg.audio.keyboard_filter = False
     app = App(cfg, launch_browser=not os.environ.get("EQVOICE_NO_BROWSER"), headless=bool(os.environ.get("EQVOICE_HEADLESS")),
               fake_media=fake, mute_audio=bool(os.environ.get("EQVOICE_MUTE_AUDIO")), quit_on_window_close=True)
+    app.game_pid = game.pid if game is not None else 0
     icon, icon_task, hide_task = None, None, None
     if app.launch_browser and not app.headless:             # a real run, not one of the exe's own tests (they must not leave icons behind)
         icon = start_tray(app, asyncio.get_running_loop())  # first: with an icon to find it by, the window can be kept out of the taskbar
@@ -371,20 +357,21 @@ async def run_app(cfg: Config, welcome: bool) -> int:
     log.info("%s starting%s", BUILD_LABEL, " (developer build)" if developer else "")
     url = await app.start()
     log.info("EqVoice window: %s%s", url.split("?")[0], " (tray only: the voice engine is kept out of sight)" if app.tray_only else "")
+    stop = procs.StopSignal()
+    game_task = asyncio.create_task(quit_with_game(app, game, stop))
     if icon is not None:
         icon_task = asyncio.create_task(keep_tray_tip(app, icon))
     if app.tray_only:
         hide_task = asyncio.create_task(keep_engine_hidden(app))
-    if welcome:
-        if app.tray_only and not developer:
-            icon.notify(BUILD_LABEL, "EqVoice is running here, in the system tray. Start the game: a short setup appears in it.")
-        else:
-            if app.tray_only:
-                await app.open_ui_window()                  # a developer build: the window as well
-            await asyncio.get_running_loop().run_in_executor(None, installer.message, TITLE, WELCOME, "info")
+    if developer and app.tray_only and welcome:
+        await app.open_ui_window()                          # a developer build: the window as well
+    if icon is not None and (notes or welcome):
+        icon.notify(BUILD_LABEL, " ".join(notes) or "EqVoice is on. It lives here while you play, and a short setup appears in the game.")
     try:
         await app.wait_closed()
     finally:
+        game_task.cancel()
+        stop.close()
         if hide_task is not None:
             hide_task.cancel()
         if icon_task is not None:
@@ -399,44 +386,48 @@ async def run_app(cfg: Config, welcome: bool) -> int:
 
 
 def slot_home(base: Path, slot: int) -> Path:
-    """The first copy keeps the usual data folder; the others each get their own (settings, identity and logs must not be shared)."""
+    """The first copy keeps the usual data folder; the others each get their own (settings and identity must not be shared)."""
     return Path(base) if slot <= 1 else Path(base) / ("copy-%d" % slot)
 
 
-def double_click(home: Optional[Path] = None) -> int:
+def take_slot(by_game: bool, wait_s: float = 20.0) -> SingleInstance:
+    """This copy's place. A game that is closed and started again at once finds the old copy still ending: its successor waits for its place (and its
+    settings) instead of becoming a second copy, which only a second game window is for."""
+    end = time.monotonic() + wait_s
+    while True:
+        inst = SingleInstance()
+        if not by_game or inst.slot == 1 or time.monotonic() > end or 1 < inst.slot <= len(procs.find(installer.GAME_EXE)):
+            return inst
+        inst.release()
+        time.sleep(0.25)
+
+
+def double_click(home: Optional[Path] = None, game_pid: int = 0) -> int:
     base = Path(home or default_home())
-    inst = SingleInstance()
+    inst = take_slot(bool(game_pid))
     try:
-        if inst.already:
+        if inst.already or (inst.slot > 1 and not game_pid and not os.environ.get("EQVOICE_NO_GAME_WATCH")):
             base.mkdir(parents=True, exist_ok=True)
-            fix_std_streams(base)
-            installer.message(TITLE, "EqVoice is already running %d times on this PC, which is as many as there is room for.\n"
-                                     "Look for the windows in the taskbar." % MAX_COPIES)
+            if not game_pid:
+                installer.message(TITLE, "EqVoice is already running. Its icon is in the system tray, by the clock.")
             return 0
         home = slot_home(base, inst.slot)
         home.mkdir(parents=True, exist_ok=True)
-        fix_std_streams(home)
-        setup_logging(home, "INFO", console=False)
-        return _double_click(home, inst)
+        remove_old_logs(base)
+        return _double_click(home, inst, game_pid)
     finally:
         inst.release()
 
 
-def _another_copy_is_welcome(wow: Path) -> bool:
-    """A second double-click. If there is a logged-in game no other copy serves, this copy is for it: no question. Otherwise it is most
-    likely an accident, and the player is asked."""
-    from .bridge.claims import CLAIMS
-    from .bridge.filesource import ClaimingFileSource
-    src = ClaimingFileSource(str(wow), claims=CLAIMS)
-    names = src.fresh_characters()
-    if any(not CLAIMS.taken_by_other(n) for n in names):
-        return True
-    shown = (" (serving %s)" % ", ".join(names)) if names else ""
-    return installer.ask_yes_no(TITLE, "EqVoice is already running on this PC%s.\n\nEach copy of EqVoice serves one game window. "
-                                       "Open another copy, for a second game window?" % shown)
-
-
-def _double_click(home: Path, inst: "SingleInstance") -> int:
+def _double_click(home: Path, inst: "SingleInstance", game_pid: int = 0) -> int:
+    game = None
+    if not os.environ.get("EQVOICE_NO_GAME_WATCH"):          # (set by the exe's own tests, which have no game)
+        game = Game(game_pid)
+        if not game.alive():
+            log.info("no game is running: nothing to do")
+            if not game_pid:
+                installer.message(TITLE, NO_GAME)
+            return 0
     cfg = Config.load(home)
     hub = installer.read_hub()
     if hub:
@@ -450,13 +441,11 @@ def _double_click(home: Path, inst: "SingleInstance") -> int:
             cfg.bridge.wow_dir = Config.load(home.parent).bridge.wow_dir
         except Exception:                                                                           # noqa: BLE001
             pass
-    wow = ensure_game(cfg)
+    wow, notes = ensure_game(cfg, game.folder() if game is not None else None)
     if wow is None:
-        installer.message(TITLE, "EqVoice cannot work without your game folder, so it is closing.\nRun it again whenever you are ready.", "warn")
+        installer.message(TITLE, "EqVoice could not find your game folder, so it is closing. Run the EqVoice setup again.", "warn")
         return 1
-    if inst.slot > 1 and not _another_copy_is_welcome(wow):
-        return 0
-    cfg.ui.port = 0                                  # any free port: a busy one must never stop a double-click from working
+    cfg.ui.port = 0                                  # any free port: a busy one must never stop EqVoice from working
     welcome = inst.slot == 1 and not (cfg.get("ux") or {}).get("welcomed")
     cfg["ux"] = {"welcomed": True}
     try:
@@ -464,7 +453,19 @@ def _double_click(home: Path, inst: "SingleInstance") -> int:
     except OSError as e:
         log.warning("could not save the settings: %s", e)
     cfg.bridge.claim = True                          # (not saved) serve a game no other copy has: two windows, two copies, never the same character
-    return asyncio.run(run_app(cfg, welcome))
+    code = asyncio.run(run_app(cfg, welcome, game, tuple(notes)))
+    log.info(installer.enable_addon(wow).words())    # the game is closed now, so its list of addons can be written
+    return code
+
+
+def pop_number(argv: list, name: str) -> int:
+    """Take ``name N`` out of the arguments. 0 when it is not there or is not a number."""
+    if name not in argv:
+        return 0
+    i = argv.index(name)
+    value = argv[i + 1] if i + 1 < len(argv) else ""
+    del argv[i:i + 2]
+    return int(value) if value.isdigit() else 0
 
 
 def main(argv: Optional[list] = None) -> int:
@@ -474,38 +475,26 @@ def main(argv: Optional[list] = None) -> int:
         i = argv.index("--home")
         if i + 1 < len(argv):
             home = Path(argv[i + 1])
-    fix_std_streams(home)
+    setup_logging("INFO", console=fix_std_streams())
     if "--uninstall" in argv:                          # Settings > Apps
         from . import setup_app
-        setup_logging(home, "INFO", console=False)
         return setup_app.run_uninstall(argv)
-    if "--wait-for-pid" in argv:                       # a restart: the copy this one replaces is still ending
-        i = argv.index("--wait-for-pid")
-        try:
-            pid = int(argv[i + 1])
-        except (IndexError, ValueError):
-            del argv[i:]
-        else:
-            del argv[i:i + 2]
-            wait_for_pid(pid)
+    old, game_pid = pop_number(argv, "--wait-for-pid"), pop_number(argv, "--game-pid")
+    if old:                                            # a restart: the copy this one replaces is still ending
+        wait_for_pid(old)
     try:
         if argv:
             from .__main__ import main as cli
             return cli(with_hub(argv))
-        return double_click(home)
+        return double_click(home, game_pid)
     except SystemExit:
         raise
     except KeyboardInterrupt:
         return 0
     except BaseException:                                                                           # noqa: BLE001
         text = traceback.format_exc()
-        try:
-            (home / "logs").mkdir(parents=True, exist_ok=True)
-            (home / "logs" / "crash.txt").write_text(text, encoding="utf-8")
-        except OSError:
-            pass
-        installer.message(TITLE, "EqVoice hit a problem and has to close.\n\n%s\n\nDetails were saved in\n%s" % (
-            text.strip().splitlines()[-1], home / "logs" / "crash.txt"), "error")
+        log.error("%s", text)
+        installer.message(TITLE, "EqVoice hit a problem and has to close.\n\n%s" % text.strip().splitlines()[-1], "error")
         return 2
 
 

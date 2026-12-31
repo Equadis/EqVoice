@@ -1,4 +1,4 @@
-"""The zip a friend gets for the two-PC voice test: complete, self-contained, and it hands back logs without secrets."""
+"""The zip a friend gets for the two-PC voice test: complete, self-contained, and it starts what it says."""
 import importlib.util
 import sys
 import zipfile
@@ -30,7 +30,7 @@ def friend(pack_dir):
 
 def test_the_pack_has_everything_and_nothing_else(pack):
     names = {p.relative_to(pack).as_posix() for p in pack.rglob("*") if p.is_file()}
-    for want in ("START-EqVoice.bat", "NETCHECK.bat", "SEND-LOGS.bat", "_setup.bat", "README.txt", "hub.txt", "VERSION",
+    for want in ("START-EqVoice.bat", "NETCHECK.bat", "_setup.bat", "README.txt", "hub.txt", "VERSION",
                  "eqvoice_friend.py", "client/requirements.txt", "client/eqvoice_client/__main__.py",
                  "client/eqvoice_client/netcheck.py", "client/eqvoice_client/ui/app.js", "addon/EqVoice/EqVoice.toc",
                  "addon/EqVoice/Lookup.lua"):
@@ -49,7 +49,7 @@ def test_the_batch_files_are_windows_batch_files(pack):
     assert "_setup.bat" in start and "eqvoice_friend.py run" in start and "PYTHONPATH" in start
     assert "venv\\Scripts\\python.exe" in (pack / "_setup.bat").read_text()
     readme = (pack / "README.txt").read_text()
-    for must in ("NETCHECK.bat", "START-EqVoice.bat", "SEND-LOGS.bat", "/reload", "F9"):
+    for must in ("NETCHECK.bat", "START-EqVoice.bat", "Copy diagnostics", "/reload", "F9"):
         assert must in readme, must
 
 
@@ -104,41 +104,10 @@ def test_the_game_folder_is_asked_for_until_it_is_right(pack, tmp_path, monkeypa
     assert (pack / "wowdir.txt").read_text() == str(wow), "and it remembers"
 
 
-def test_logs_are_zipped_without_secrets(pack, tmp_path, monkeypatch):
-    home = tmp_path / "home"
-    (home / "Desktop").mkdir(parents=True)
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.setenv("HOME", str(home))
-    (pack / "data" / "logs").mkdir(parents=True)
-    (pack / "data" / "logs" / "eqvoice.log").write_text("TRACE desktop webrtc_path name=Bobby path=direct-nat\n")
-    (pack / "data" / "logs" / "netcheck.txt").write_text("hub OK\n")
-    (pack / "data" / "config.json").write_text('{"join_code": "s3cretcode", "ui": {"token": "tok"}}')
-    wow = tmp_path / "Game"
-    sv = wow / "WTF" / "Account" / "ACCT" / "SavedVariables"
-    sv.mkdir(parents=True)
-    (sv / "EqVoice.lua").write_text("EqVoiceDB = {}\n")
-    (wow / "WoW.exe").write_bytes(b"")
-    (pack / "wowdir.txt").write_text(str(wow))
-    import subprocess
-    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: None)            # do not open Explorer
-    f = friend(pack)
-    assert f.cmd_logs() == 0
-    zips = list((home / "Desktop").glob("EqVoice-logs-*.zip"))
-    assert len(zips) == 1
-    with zipfile.ZipFile(zips[0]) as z:
-        names = z.namelist()
-        assert "logs/eqvoice.log" in names and "logs/netcheck.txt" in names and "system.txt" in names
-        assert any(n.endswith("EqVoice.lua") for n in names), "the addon's own notes come too"
-        assert not any("config" in n for n in names), "the config holds the join code and the window token"
-        blob = b"".join(z.read(n) for n in names).decode("utf-8", "replace")
-        assert "s3cretcode" not in blob and "tok" not in blob.replace("token", "")
-        assert "example.trycloudflare.com" in z.read("system.txt").decode() and "wss://" not in z.read("system.txt").decode()
-
-
 def test_netcheck_uses_the_baked_in_hub(pack, monkeypatch):
     import eqvoice_client.netcheck as nc
     seen = {}
-    monkeypatch.setattr(nc, "run", lambda url, code, show, report: seen.update(url=url, code=code, report=report) or 0)
+    monkeypatch.setattr(nc, "run", lambda url, code, show: seen.update(url=url, code=code) or 0)
     assert friend(pack).cmd_netcheck() == 0
     assert seen["url"] == "wss://example.trycloudflare.com/ws" and seen["code"] == "s3cretcode"
-    assert seen["report"] == pack / "data" / "logs" / "netcheck.txt"
+    assert not (pack / "data").exists(), "the answer is on the screen; nothing is written"

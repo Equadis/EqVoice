@@ -12,9 +12,9 @@
 -- own answer takes over. A slider sends its value once it has rested for a moment, not at every pixel of a drag.
 --
 -- Written for the 1.12 client: Lua 5.0, `this` and `arg1` inside scripts, no ScrollFrame (it hid a whole settings window
--- on this client once), no SetShown/HookScript/SetColorTexture. The look is the addon's own, not the client's templates:
--- opaque charcoal windows, flat buttons, one purple accent (THEME), cards for the groups (header, Microphone, Speaker, Nearby).
--- The sliders are plain Slider frames with a thin track and a purple fill; if the client refuses one, that row gets a minus
+-- on this client once), no SetShown/HookScript/SetColorTexture. The look is EqUpdater 3.1's Bubbles skin, the same colours and
+-- shapes as its Settings window (THEME): a blue window with rising bubbles, a yellow line icon and a title over each rounded card,
+-- pill buttons, switches, yellow for what is chosen. The sliders are plain Slider frames; if the client refuses one, that row gets a minus
 -- and a plus button instead. The sensitivity bar (NewGateBar) is ONE bar: the live microphone level, drawn from the signal the
 -- noise gate itself judges (status fields gl, gt, go), with the gate's bar as a handle on it; there is no second meter or slider.
 -- Building the frames is wrapped in pcall: a drawing mistake must never stop the voice pipeline.
@@ -46,7 +46,8 @@ Panel.REMEMBER  = { mode = true, volume = true, input = true, gate = true, gated
 Panel.REPLAY_ORDER = { "micdev", "spkdev", "mode", "volume", "input", "spatial", "gate", "gatedb", "key" }
 Panel.SPATIAL_LABEL = { mono = "Mono", speakers = "Speakers", headphones = "Headphones" }
 Panel.SPATIAL_ORDER = { "headphones", "speakers", "mono" }
-Panel.CAPTURE_S = 10         -- seconds "press a key" waits
+Panel.CAPTURE_S = 10         -- seconds "press the keys" waits
+Panel.MAX_KEYS  = 3          -- keys held together, at most
 Panel.ART       = "Interface\\AddOns\\EqVoice\\"     -- Knob, Voice*, Icon* ... (.tga), drawn by tools/make_micro_art.py
 Panel.IND_W     = 26                                   -- the indicator: a rounded button in the panel's own theme (14 x 28 was too slim: about 26 x 30 now)
 Panel.IND_H     = 30
@@ -63,9 +64,9 @@ Panel.SETUP_STEPS = {
 Panel.pending     = {}       -- key -> { value, untilT }
 Panel.frame       = nil
 Panel.indicator   = nil
-Panel.capture     = nil      -- the invisible frame that listens for the next key
+Panel.capture     = nil      -- the invisible frame that listens for the new hotkey
 Panel.capturing   = false
-Panel.captureFor  = "key"
+Panel.combo       = {}       -- the keys held so far, by the client's names, in the order they were pressed
 Panel.captureEnds = 0
 Panel.seenVersion = -1
 Panel.dirty       = true
@@ -91,13 +92,19 @@ Panel.wasAlive    = false
 Panel.replayQueue = nil
 Panel.replayAt    = 0
 
-local THEME = {                                              -- EqUpdater's look: deep navy panels, gold headings and selections, cream text
-	bg = { 0.024, 0.075, 0.176 }, card = { 0.031, 0.102, 0.208 }, edge = { 0.094, 0.220, 0.373 },
-	btn = { 0.161, 0.227, 0.325 }, btnEdge = { 0.188, 0.286, 0.400 },
-	accent = { 0.788, 0.604, 0.239 }, goldLt = { 0.894, 0.741, 0.404 },
-	text = { 0.933, 0.914, 0.863 }, muted = { 0.569, 0.639, 0.741 }, dark = { 0.020, 0.055, 0.130 }, track = { 0.016, 0.063, 0.153 },
-	amber = { 0.89, 0.62, 0.18 }, amberDim = { 0.30, 0.22, 0.09 }, green = { 0.475, 0.749, 0.451 }, greenDim = { 0.07, 0.22, 0.12 },
-	danger = { 0.55, 0.22, 0.22 }, dangerEdge = { 0.72, 0.38, 0.38 }, blockBtn = { 0.33, 0.08, 0.08 }, blockLit = { 0.66, 0.17, 0.17 },
+local function rgb(hex)
+	local function part(i) return tonumber(string.sub(hex, i, i + 1), 16) / 255 end
+	return { part(1), part(3), part(5) }
+end
+
+local THEME = {                                              -- EqUpdater's Bubbles skin (skins/bubbles/theme.json and equpdater/core/skin.py there)
+	bg = rgb("10478c"), bg2 = rgb("081a35"), bgEdge = rgb("5b93d6"), bubble = rgb("8fc4ee"),                  -- a window: from the first colour down to the second
+	card = rgb("0a2147"), edge = rgb("3f6ea8"), cardAlpha = 0.60,
+	btn = rgb("1f66bd"), btnEdge = rgb("5fa4ee"), btnHi = rgb("2f82e0"), btnHiEdge = rgb("a9d2ff"), btnDown = rgb("0d2a55"),
+	accent = rgb("eec626"), accentHi = rgb("f5d650"), accentDown = rgb("cfa915"), ink = rgb("1d1400"), goldLt = rgb("f6db6a"),
+	danger = rgb("a81f27"), dangerEdge = rgb("ff3440"), dangerHi = rgb("d8383f"),
+	text = rgb("f6f3ea"), muted = rgb("b7cae6"), track = rgb("0d2a55"), input = rgb("0b2146"), menu = rgb("0d2f63"),
+	amber = rgb("eec626"), amberDim = { 0.30, 0.25, 0.08 }, green = rgb("7ce69a"), greenDim = { 0.07, 0.24, 0.20 },
 }
 Panel.THEME = THEME
 
@@ -108,10 +115,10 @@ local COLORS = {                           -- the microphone indicator's colours
 	bad  = { 1.0, 0.3, 0.3 },
 	off  = { 0.65, 0.65, 0.65 },
 	text = { 0.9, 0.9, 0.9 },
-	gold = THEME.text,                    -- (was gold: the panel has no gold now)
+	gold = THEME.text,
 }
 -- the same meanings, softer, for the panel itself
-local PC = { ok = THEME.green, talk = { 0.55, 0.80, 1.0 }, warn = THEME.goldLt, bad = { 0.82, 0.48, 0.48 }, off = THEME.muted, text = THEME.text }
+local PC = { ok = THEME.green, talk = rgb("a9d2ff"), warn = THEME.goldLt, bad = rgb("ff9d92"), off = THEME.muted, text = THEME.text }
 Panel.COLORS = COLORS
 
 -- ------------------------------------------------------------------ the model
@@ -156,11 +163,10 @@ function Panel.Model(now)
 	m.mt   = pick("mt", f.mt == "1", now)                                          -- the microphone test is running
 	m.gate = pick("gate", Panel.GATE_LABEL[f.gate or ""] and f.gate or "auto", now)
 	m.gdb  = pick("gdb", tonumber(f.gdb) or -48, now)
-	m.key  = (string.gsub(f.key or "F9", "_", " "))
+	m.bound = f.key ~= "none"                                                        -- there is a hotkey
+	m.key  = m.bound and (string.gsub(string.gsub(f.key or "F9", "_", " "), " %b()", "")) or "not set"            -- ("Mouse 4 (back)" is Mouse 4)
 	m.capturing = Panel.capturing and true or false
-	m.capFor = Panel.captureFor or "key"                                           -- which key is being chosen: "key" (push to talk) or "wkey" (whisper)
-	m.wkey = (string.gsub(f.wk or "none", "_", " "))                             -- the whisper key ("none": not set)
-	m.wh   = (f.wh == "1")                                                       -- the whisper key is held
+	m.held = Panel.KeyLabel(Panel.combo)
 	m.dn   = pick("dn", f.dn ~= "0", now)                                        -- noise suppression (on unless the app says it is off)
 	m.tx, m.talk = (f.tx == "1"), (f.talk == "1")
 	m.near, m.conn = tonumber(f.near) or 0, tonumber(f.conn) or 0
@@ -180,7 +186,6 @@ function Panel.Model(now)
 	m.micName = (m.din > 0 and m.devIn[m.din]) or Panel.DefaultName(m.defIn)
 	m.spkName = (m.dout > 0 and m.devOut[m.dout]) or Panel.DefaultName(m.defOut)
 	m.lvl  = tonumber(f.lvl) or 0                                                    -- the microphone's level, 0..100, while a meter is showing
-	m.rpt = f.rpt                                                                    -- the name of the log zip the app has just saved (for twenty-odd seconds)
 	m.loud = (m.voice >= 3)                                                          -- your voice is loud enough to carry at yell distance
 	m.glive = tonumber(f.gl)                                                         -- dB of the signal the gate judges (while a meter is showing), nil if the app does not say
 	m.gthr  = tonumber(f.gt)                                                         -- the bar the gate holds it against now (the room-following bar in auto)
@@ -194,7 +199,7 @@ function Panel.Model(now)
 	if not alive then
 		m.level = "off"
 		m.text = "The EqVoice app is not running."
-		m.hint = "Start EqVoice (its icon on your desktop), then give it a few seconds."
+		m.hint = "EqVoice starts with the game: restart WoW."
 	else
 		m.level = f.level or "warn"
 		m.text = (S.headline ~= "" and S.headline) or "EqVoice"
@@ -281,7 +286,7 @@ function Panel.Command(cmd, arg, pkey, pvalue)
 	if not OV.DependencyReady() then OV.Print(OV.DependencyMessage()); return false end
 	local now = OV.Now()
 	if not OV.Status.Alive(now) then
-		OV.Print("The EqVoice app is not running, so that did nothing. Start EqVoice first.")
+		OV.Print("The EqVoice app is not running, so that did nothing. It starts with the game: restart WoW.")
 		return false
 	end
 	if not OV.Control.Send(cmd, arg) then
@@ -316,8 +321,8 @@ local function differs(cmd, value, m)
 	elseif cmd == "spatial" then return f.sp ~= value
 	elseif cmd == "gate" then return f.gate ~= value
 	elseif cmd == "gatedb" then return tonumber(f.gdb) ~= tonumber(value)
-	elseif cmd == "key" then                                     -- the game says BUTTON4, the app calls it Mouse 4
-		local function plain(s) return (string.gsub(string.upper((string.gsub(s or "", "[_ ]", ""))), "^BUTTON", "MOUSE")) end
+	elseif cmd == "key" then                                     -- the game says BUTTON4 and CTRL SHIFT M, the app calls it Mouse 4 and Ctrl + Shift + M
+		local function plain(s) return (string.gsub(string.upper((string.gsub(string.gsub(s or "", "%b()", ""), "[_ +]", ""))), "BUTTON", "MOUSE")) end
 		return plain(f.key) ~= plain(value)
 	elseif cmd == "micdev" or cmd == "spkdev" then
 		local list = (cmd == "micdev") and m.devIn or m.devOut
@@ -345,7 +350,6 @@ function Panel.StartReplay(now)
 	end
 	if table.getn(q) > 0 then
 		Panel.replayQueue, Panel.replayAt = q, now
-		OV.Trace("settings: handing " .. table.getn(q) .. " saved setting(s) to the app", true)
 	end
 end
 
@@ -395,9 +399,9 @@ function Panel.SetPlayerBlock(name, on)
 	return Panel.Command("pblock", string.lower(name) .. " " .. (on and "1" or "0"), "pb:" .. string.lower(name), on and true or false)
 end
 
--- How loud everyone is for you, 0..100 in steps of 5.
+-- How loud everyone is for you, 0..200% (100 = as they come).
 function Panel.SetVolume(v)
-	v = OV.clamp(math.floor(v + 0.5), 0, 100)
+	v = OV.clamp(math.floor(v + 0.5), 0, 200)
 	return Panel.Command("volume", string.format("%d", v), "vol", v)
 end
 
@@ -421,6 +425,12 @@ end
 function Panel.ToggleMute()
 	local m = Panel.Model(OV.Now())
 	return Panel.SetMute(not m.mute)
+end
+
+-- A right-click on one of your own voice icons: the headphones turn deafen on or off, any other picture the microphone.
+function Panel.ToggleIcon(headphones)
+	if headphones then return Panel.SetDeaf(not Panel.Model(OV.Now()).deaf) end
+	return Panel.ToggleMute()
 end
 
 -- The microphone setup: stay silent, talk, shout. The app times it; the overlay follows what the app reports.
@@ -474,13 +484,74 @@ function Panel.ShowName(name)
 	return string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
 end
 
--- "Change the key": listen for the next key (or mouse button 3, 4, 5) and hand it to the app, which turns it into the key it
--- watches. The game's own names for keys are sent as they are (F9, A, NUMPAD1, LSHIFT, BUTTON4 ...). Escape, a left or right
--- click, or ten seconds of nothing cancels.
-function Panel.CaptureKey(which)
-	Panel.captureFor = (which == "wkey") and "wkey" or "key"
+-- "Change the hotkey": the keys (or mouse buttons 3, 4, 5) held together, at most three, until one is let go. The app gets the client's own names for
+-- them ("F9", "CTRL SHIFT M", "BUTTON4") and turns them into the keys it watches. Escape takes the hotkey away ("none"); a left or right click, or
+-- ten seconds of nothing, cancels.
+local MODIFIERS = { { "CTRL", "Ctrl" }, { "ALT", "Alt" }, { "SHIFT", "Shift" } }                      -- in the order a combination is written
+
+-- "LSHIFT" or "SHIFT" -> 3, its place in MODIFIERS; nil for any other key.
+local function modifierOf(name)
+	for i = 1, 3 do
+		local mod = MODIFIERS[i][1]
+		if name == mod or name == "L" .. mod or name == "R" .. mod then return i end
+	end
+	return nil
+end
+
+local function modifierDown(i)
+	local fn = (i == 1 and IsControlKeyDown) or (i == 2 and IsAltKeyDown) or (i == 3 and IsShiftKeyDown)
+	return fn and fn() and true or false
+end
+
+-- The keys as they are bound: one stays as it was named; in a combination a modifier counts from either side and stands in front.
+local function bindingOf(names)
+	if table.getn(names) < 2 then return names end
+	local out = {}
+	for i = 1, 3 do
+		for j = 1, table.getn(names) do
+			if modifierOf(names[j]) == i then table.insert(out, MODIFIERS[i][1]); break end
+		end
+	end
+	for j = 1, table.getn(names) do
+		if not modifierOf(names[j]) then table.insert(out, names[j]) end
+	end
+	return out
+end
+
+-- "Ctrl + Shift + M"
+function Panel.KeyLabel(names)
+	local out, keys = {}, bindingOf(names)
+	for i = 1, table.getn(keys) do
+		local mod = modifierOf(keys[i])
+		out[i] = mod and MODIFIERS[mod][2] or keys[i]
+	end
+	return table.concat(out, " + ")
+end
+
+-- The game reads the keyboard too: what it has on these keys happens as well (a combination it has nothing on does what the key does alone).
+-- Returns the key and the name of what the game does with it, or nil.
+function Panel.GameUses(names)
+	if not GetBindingAction then return nil end
+	local with = ""
+	for _, i in ipairs({ 2, 1, 3 }) do                                                                    -- the client writes ALT-CTRL-SHIFT-M
+		for j = 1, table.getn(names) do
+			if modifierOf(names[j]) == i then with = with .. MODIFIERS[i][1] .. "-"; break end
+		end
+	end
+	for j = 1, table.getn(names) do
+		if not modifierOf(names[j]) then
+			local key = string.gsub(string.upper(names[j]), "^MIDDLEBUTTON$", "BUTTON3")
+			local action = GetBindingAction(with .. key)
+			if not action or action == "" then action = GetBindingAction(key) end
+			if action and action ~= "" then return key, getglobal("BINDING_NAME_" .. action) or action end
+		end
+	end
+	return nil
+end
+
+function Panel.CaptureKey()
 	if not OV.Status.Alive(OV.Now()) then
-		OV.Print("The EqVoice app is not running, so the key cannot be changed. Start EqVoice first.")
+		OV.Print("The EqVoice app is not running, so the key cannot be changed. It starts with the game: restart WoW.")
 		return false
 	end
 	local ok, err = pcall(Panel.BuildCapture)
@@ -488,10 +559,12 @@ function Panel.CaptureKey(which)
 		OV.Print("The key listener could not be set up (" .. tostring(err) .. ").")
 		return false
 	end
-	Panel.capturing, Panel.captureEnds = true, OV.Now() + Panel.CAPTURE_S
+	Panel.capturing, Panel.captureEnds, Panel.combo = true, OV.Now() + Panel.CAPTURE_S, {}
+	Panel.modDown = { modifierDown(1), modifierDown(2), modifierDown(3) }
+	OV.Control.Send("keywait", "1")                                               -- the hotkey in force does nothing while a new one is pressed
 	Panel.capture:Show()
 	Panel.dirty = true
-	OV.Print("Press the key (or mouse button 3, 4 or 5) to use" .. (Panel.captureFor == "wkey" and " for whispering. Backspace takes the whisper key away" or "") .. ". Escape or a left or right click cancels.")
+	OV.Print("Hold the keys to use, up to three together (mouse buttons 3, 4 and 5 too), then let go. Esc: no hotkey. A click cancels.")
 	return true
 end
 
@@ -499,6 +572,7 @@ function Panel.StopCapture(why)
 	if not Panel.capturing then return end
 	Panel.capturing = false
 	if Panel.capture then Panel.capture:Hide() end
+	OV.Control.Send("keywait", "0")
 	Panel.dirty = true
 	if why then OV.Print(why) end
 end
@@ -507,18 +581,41 @@ end
 function Panel.OnCapturedKey(name)
 	if not Panel.capturing then return end
 	if name == nil or name == "" or name == "UNKNOWN" then return end
-	if name == "ESCAPE" or name == "LeftButton" or name == "RightButton" then
-		Panel.StopCapture("key not changed")
-		return
+	if name == "LeftButton" or name == "RightButton" then
+		Panel.StopCapture("hotkey not changed")
+	elseif name == "ESCAPE" then
+		Panel.StopCapture(nil)
+		if Panel.Command("key", "none") then OV.Print("hotkey removed: no key is set") end
+	else
+		local held, mod = Panel.combo, modifierOf(name)
+		for i = 1, table.getn(held) do                                                  -- a key that repeats, or the other Ctrl
+			if held[i] == name or (mod and modifierOf(held[i]) == mod) then return end
+		end
+		if table.getn(held) < Panel.MAX_KEYS then table.insert(held, name) end
+		Panel.dirty = true
 	end
-	local which = Panel.captureFor
+end
+
+-- One of the keys was let go: what was held together is the hotkey.
+function Panel.OnCaptureRelease()
+	if not Panel.capturing or table.getn(Panel.combo) == 0 then return end
+	local names = bindingOf(Panel.combo)
 	Panel.StopCapture(nil)
-	if which == "wkey" then
-		local none = (name == "BACKSPACE" or name == "DELETE")
-		if Panel.Command("wkey", none and "none" or name) then OV.Print(none and "whisper key removed" or ("whisper key: " .. tostring(name) .. " (the app confirms it in the panel)")) end
-		return
+	if not Panel.Command("key", table.concat(names, " ")) then return end
+	OV.Print("hotkey: " .. Panel.KeyLabel(names) .. " (the app confirms it in the panel)")
+	local key, action = Panel.GameUses(names)
+	if key then OV.Print("The game uses " .. key .. " too (" .. action .. "), so both will happen. The game's Key Bindings can change that.") end
+end
+
+-- Every frame while listening: the client may keep Ctrl, Alt and Shift to itself, so they are looked at as well.
+function Panel.CaptureModifiers()
+	for i = 1, 3 do
+		local down = modifierDown(i)
+		if down ~= Panel.modDown[i] then
+			Panel.modDown[i] = down
+			if down then Panel.OnCapturedKey(MODIFIERS[i][1]) else Panel.OnCaptureRelease() end
+		end
 	end
-	if Panel.Command("key", name) then OV.Print("key: " .. tostring(name) .. " (the app confirms it in the panel)") end
 end
 
 -- ------------------------------------------------------------------- drawing
@@ -526,7 +623,6 @@ end
 local function fail(err)
 	if Panel.error ~= tostring(err) then
 		Panel.error = tostring(err)
-		OV.Trace("panel error: " .. tostring(err))
 	end
 end
 
@@ -538,76 +634,131 @@ local function safe(fn)
 end
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local FONT_DIR = Panel.ART .. "fonts\\ggsans-"
-local FONT = FONT_DIR .. "Medium.ttf"             -- gg sans, as Discord draws it: Medium for text, Semibold for labels and buttons, Bold for titles
-local FONT_REG = FONT_DIR .. "Regular.ttf"
-local FONT_SEMI = FONT_DIR .. "Semibold.ttf"
-local FONT_TITLE = "Fonts\\FRIZQT__.TTF"                 -- the game's own Friz Quadrata: titles and section headings (EqVoice, Microphone, Speaker, Nearby ...)
-local FLAT, BACKDROP, BOX_BACKDROP, SLIDER_BACKDROP = nil, nil, nil, nil       -- (square backdrops are gone: every shape is drawn by newBox, rounded)
+local FONT = Panel.ART .. "fonts\\OpenSans-Regular.ttf"     -- Open Sans, the launcher's own font for a PC without Segoe UI (free to pass on: fonts\\OpenSans-OFL.txt)
+local FONT_SEMI = Panel.ART .. "fonts\\OpenSans-Bold.ttf"   -- buttons, titles and section headings
 
 local function setColor(fs, c)
 	fs:SetTextColor(c[1], c[2], c[3])
 end
 
--- Rounded rectangles. The client cannot round a backdrop, so a shape is nine textures cut from RoundFill.tga (a white rounded square):
--- four corners, four edges and the middle, tinted with SetVertexColor. A box is laid out in the frame's own pixels from its top left.
-local ROUND = Panel.ART .. "RoundFill.tga"
-local ROUND_TC = {                                                          -- left, right, top, bottom of each of the nine pieces
-	{ 0, 0.5, 0, 0.5 }, { 0.47, 0.53, 0, 0.5 }, { 0.5, 1, 0, 0.5 },
-	{ 0, 0.5, 0.47, 0.53 }, { 0.47, 0.53, 0.47, 0.53 }, { 0.5, 1, 0.47, 0.53 },
-	{ 0, 0.5, 0.5, 1 }, { 0.47, 0.53, 0.5, 1 }, { 0.5, 1, 0.5, 1 },
-}
+-- Rounded shapes, as the launcher draws them. The client has no rounded box, so one is put together: a corner is a quarter of a white disc
+-- (Round.tga), or of a circle's outline (Ring.tga) for a see-through card's edge, and three strips fill the rest. A box is laid out in the
+-- frame's own pixels from its top left. `side` "L" or "R" rounds only that side.
+local QUARTER = { { 0, 0.5, 0, 0.5 }, { 0.5, 1, 0, 0.5 }, { 0, 0.5, 0.5, 1 }, { 0.5, 1, 0.5, 1 } }             -- top left, top right, bottom left, bottom right
 
-local function newBox(owner, anchor, layer)
-	local box = { t = {}, color = { 1, 1, 1 }, w = 0 }
-	for i = 1, 9 do
+local function newBox(owner, anchor, layer, ring)
+	local box = { t = {}, place = {}, color = { 1, 1, 1 }, w = 0, shown = false }
+	for i = 1, ring and 8 or 7 do
 		local x = owner:CreateTexture(nil, layer)
-		x:SetTexture(ROUND)
-		local c = ROUND_TC[i]
-		x:SetTexCoord(c[1], c[2], c[3], c[4])
+		x:SetTexture(i > 4 and WHITE or (Panel.ART .. (ring and "Ring.tga" or "Round.tga")))
+		if i <= 4 then x:SetTexCoord(QUARTER[i][1], QUARTER[i][2], QUARTER[i][3], QUARTER[i][4]) end
 		box.t[i] = x
 	end
-	-- x, y: the top left corner from the anchor's top left (down is negative); w, h: the size; r: the size of the rounded corners
-	function box.Layout(x, y, w, h, r)
-		r = math.max(0, math.min(r, math.floor(w / 2), math.floor(h / 2)))
-		box.w = w
-		local xs, ys, ws, hs = { x, x + r, x + w - r }, { y, y - r, y - h + r }, { r, w - 2 * r, r }, { r, h - 2 * r, r }
-		for row = 1, 3 do
-			for col = 1, 3 do
-				local tx = box.t[(row - 1) * 3 + col]
-				if ws[col] >= 1 and hs[row] >= 1 then
-					tx:ClearAllPoints()
-					tx:SetPoint("TOPLEFT", anchor, "TOPLEFT", xs[col], ys[row])
-					tx:SetWidth(ws[col])
-					tx:SetHeight(hs[row])
-					tx:Show()
-				else
-					tx:Hide()
-				end
+	local function place(i, x, y, w, h)
+		local tx = box.t[i]
+		if w >= 1 and h >= 1 then
+			tx:ClearAllPoints()
+			tx:SetPoint("TOPLEFT", anchor, "TOPLEFT", x, y)
+			tx:SetWidth(w)
+			tx:SetHeight(h)
+			tx:Show()
+			box.place[i] = { box.y - y, h }                                    -- how far down it starts, and its height: what a gradient needs
+		else
+			tx:Hide()
+			box.place[i] = nil
+		end
+	end
+	-- x, y: the top left corner from the anchor's top left (down is negative); w, h: the size; r: the corners' radius (at most half the height: a pill)
+	function box.Layout(x, y, w, h, r, side)
+		r = math.floor(math.min(r or 0, h / 2, w / 2))
+		if r < 1 then r = 0 end
+		box.w, box.h, box.y, box.shown = w, h, y, true
+		local l, e = (side ~= "R") and r or 0, (side ~= "L") and r or 0
+		place(1, x, y, l, l)
+		place(2, x + w - e, y, e, e)
+		place(3, x, y - h + l, l, l)
+		place(4, x + w - e, y - h + e, e, e)
+		if ring then
+			place(5, x + r, y, w - 2 * r, 1)
+			place(6, x + r, y - h + 1, w - 2 * r, 1)
+			place(7, x, y - r, 1, h - 2 * r)
+			place(8, x + w - 1, y - r, 1, h - 2 * r)
+		else
+			place(5, x + l, y, w - l - e, r)
+			place(6, x, y - r, w, h - 2 * r)
+			place(7, x + l, y - h + r, w - l - e, r)
+		end
+	end
+	-- One colour, or from `c` at the top to `low` at the bottom.
+	function box.SetColor(c, a, low)
+		box.color = c
+		for i = 1, table.getn(box.t) do
+			local tx, p = box.t[i], box.place[i]
+			if low and p and tx.SetGradientAlpha then
+				local function at(down) local k = down / box.h; return c[1] + (low[1] - c[1]) * k, c[2] + (low[2] - c[2]) * k, c[3] + (low[3] - c[3]) * k end
+				local r1, g1, b1 = at(p[1] + p[2])
+				local r2, g2, b2 = at(p[1])
+				tx:SetGradientAlpha("VERTICAL", r1, g1, b1, a or 1, r2, g2, b2, a or 1)
+			else
+				tx:SetVertexColor(c[1], c[2], c[3], a or 1)
 			end
 		end
 	end
-	function box.SetColor(c, a)
-		box.color = c
-		for i = 1, 9 do box.t[i]:SetVertexColor(c[1], c[2], c[3], a or 1) end
-	end
-	function box.Hide() box.w = 0; for i = 1, 9 do box.t[i]:Hide() end end
+	function box.Hide() box.w, box.shown = 0, false; for i = 1, table.getn(box.t) do box.t[i]:Hide() end end
 	box.SetColor(box.color)
 	return box
 end
 
--- A frame's rounded background: `bg` the fill, `edge` (optional) a one-pixel ring round it, `r` the size of the corners. The frame must have its size.
+-- The launcher's rising bubbles in a window: outlines that go up twelve steps a second and fade at the top and the bottom.
+local function addBubbles(f)
+	local w, h = f:GetWidth(), f:GetHeight()
+	local list = {}
+	local function start(b, down) b.x, b.down, b.r, b.v = math.random(14, math.floor(w) - 34), down, math.random(3, 10), 1.2 + math.random() * 2.4 end
+	local function draw(b)
+		local fade = math.max(0, math.min(1, (b.down - 6) / 40, (h - 6 - b.down - 2 * b.r) / 24))
+		b.t:ClearAllPoints()
+		b.t:SetPoint("TOPLEFT", f, "TOPLEFT", b.x, -b.down)
+		b.t:SetWidth(2 * b.r)
+		b.t:SetHeight(2 * b.r)
+		b.t:SetVertexColor(THEME.bubble[1], THEME.bubble[2], THEME.bubble[3], 0.4 * fade)
+	end
+	for i = 1, math.max(5, math.min(12, math.floor(w * h / 16000))) do
+		local b = { t = f:CreateTexture(nil, "ARTWORK") }
+		b.t:SetTexture(Panel.ART .. "Bubble.tga")
+		start(b, math.random(0, math.floor(h)))
+		draw(b)
+		list[i] = b
+	end
+	local clock, acc = CreateFrame("Frame", nil, f), 0                      -- (a child: it stands still while the window is closed)
+	clock:SetScript("OnUpdate", function()
+		acc = acc + (arg1 or 0)
+		if acc < 0.083 then return end
+		acc = 0
+		for i = 1, table.getn(list) do
+			local b = list[i]
+			b.down = b.down - b.v
+			if b.down < 0 then start(b, h) end
+			draw(b)
+		end
+	end)
+end
+
+-- A frame's background: `bg` the fill, `edge` (optional) a one-pixel line round it, `r` the corners' radius (a pill unless said; it is remembered).
+-- A window (painted THEME.bg) gets the window's gradient, its edge and the bubbles. The frame must have its size.
 local function paint(f, bg, edge, r)
-	local w, h = f:GetWidth() or 0, f:GetHeight() or 0
-	local rad = r or ((w >= 150 and h >= 80) and 8 or 4)
+	local w, h = math.floor((f:GetWidth() or 0) + 0.5), math.floor((f:GetHeight() or 0) + 0.5)       -- (the client may answer 23.999)
 	local rb = f.rbox
 	if not rb then
-		rb = { edge = newBox(f, f, "BACKGROUND"), fill = newBox(f, f, "BORDER") }
+		rb = { edge = newBox(f, f, "BACKGROUND"), fill = newBox(f, f, "BORDER"), window = bg == THEME.bg }
 		f.rbox = rb
+		if rb.window then addBubbles(f) end
 	end
+	rb.r = r or rb.r or (rb.window and 16) or 99
+	if rb.window then edge = THEME.bgEdge end
 	local ringed = edge ~= nil
-	if rb.w ~= w or rb.h ~= h or rb.ringed ~= ringed or rb.rad ~= rad then
-		rb.w, rb.h, rb.ringed, rb.rad = w, h, ringed, rad
+	if rb.w ~= w or rb.h ~= h or rb.ringed ~= ringed or rb.lr ~= rb.r then
+		rb.w, rb.h, rb.ringed, rb.lr = w, h, ringed, rb.r
+		local rad = math.min(rb.r, h / 2, w / 2)
 		if ringed then
 			rb.edge.Layout(0, 0, w, h, rad)
 			rb.fill.Layout(1, -1, w - 2, h - 2, rad - 1)
@@ -616,22 +767,47 @@ local function paint(f, bg, edge, r)
 			rb.fill.Layout(0, 0, w, h, rad)
 		end
 	end
-	rb.fill.SetColor(bg)
+	rb.fill.SetColor(bg, 1, rb.window and THEME.bg2 or nil)
 	if ringed then rb.edge.SetColor(edge) end
-	f.bgc = bg
+	f.bgc, f.edgec = bg, edge
 end
 
--- The ring round a painted frame turned another colour (the sensitivity bar's green edge).
+-- The line round a painted frame turned another colour (the sensitivity bar's green edge).
 local function setEdge(f, c)
 	if f.rbox and f.rbox.ringed then f.rbox.edge.SetColor(c) end
 end
 
--- A button lit a little while the mouse is on it.
-local function hover(b, on)
+-- What a face turns into under the mouse and while it is pressed: { fill, edge, pressed fill }.
+local LIT = {
+	[THEME.btn] = { THEME.btnHi, THEME.btnHiEdge, THEME.btnDown },
+	[THEME.accent] = { THEME.accentHi, { 1, 1, 1 }, THEME.accentDown },
+	[THEME.danger] = { THEME.dangerHi, rgb("ff9297"), rgb("7d1219") },
+}
+
+-- The face of a button for what the mouse is doing: "" nothing, "over", "down".
+local function hover(b, how)
 	if not (b and b.rbox and b.bgc) then return end
-	if on and b.IsEnabled and not b:IsEnabled() then on = false end
-	local c = b.bgc
-	b.rbox.fill.SetColor(on and { math.min(1, c[1] + 0.07), math.min(1, c[2] + 0.07), math.min(1, c[3] + 0.07) } or c)
+	if b.IsEnabled and not b:IsEnabled() then how = "" end
+	local lit = LIT[b.bgc] or { b.bgc, THEME.accent, b.bgc }
+	b.rbox.fill.SetColor(how == "down" and lit[3] or how == "over" and lit[1] or b.bgc)
+	if b.edgec then setEdge(b, how == "" and b.edgec or lit[2]) end
+end
+
+local function mouseFace(b)
+	b:SetScript("OnEnter", function() hover(this, "over") end)
+	b:SetScript("OnLeave", function() hover(this, "") end)
+	b:SetScript("OnMouseDown", function() hover(this, "down") end)
+	b:SetScript("OnMouseUp", function() hover(this, "over") end)
+end
+
+-- A button's face, and the colour its letters (and its picture) have on it: dark on yellow.
+local function face(b, bg, edge)
+	if b.bgc == bg and b.edgec == edge then return end                       -- (redrawn twenty times a second: what the mouse lit stays lit)
+	paint(b, bg, edge)
+	local c = (bg == THEME.accent) and THEME.ink or { 1, 1, 1 }
+	local fs = b.GetFontString and b:GetFontString()
+	if fs then setColor(fs, c) end
+	if b.icon and not b.iconOwn then b.icon:SetVertexColor(c[1], c[2], c[3], 1) end
 end
 
 local function styleText(fs, size, face)
@@ -650,34 +826,66 @@ local function setEnabled(b, on)
 	b:SetAlpha(on and 1 or 0.45)
 end
 
--- A button "pressed in": the purple accent (danger: red, for muted and deafened).
+-- A button chosen: yellow with dark letters, as the launcher's chosen segment and its nav button (danger: red, for muted and deafened). A switch
+-- (newSwitch) slides over instead.
 local function setSelected(b, on, danger)
 	if on then b:LockHighlight() else b:UnlockHighlight() end
-	if on then
-		paint(b, danger and THEME.danger or THEME.accent)
-	else
-		paint(b, THEME.btn)
-	end
-	local fs = b:GetFontString()
-	if fs then setColor(fs, (on and not danger) and THEME.dark or THEME.text) end          -- dark letters on the gold
+	if b.DrawSwitch then b.DrawSwitch(on)
+	elseif not on then face(b, THEME.btn, THEME.btnEdge)
+	elseif danger then face(b, THEME.danger, THEME.dangerEdge)
+	else face(b, THEME.accent, THEME.accentHi) end
+end
+
+local function plainButton(parent, name, text, w, x, y, onclick, h, size, font)
+	local b = CreateFrame("Button", name, parent)
+	b:SetWidth(w)
+	b:SetHeight(h)
+	b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	styleText(fs, size, font)
+	if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end
+	b:SetFontString(fs)
+	b:SetText(text)
+	b:SetScript("OnClick", safe(onclick))
+	return b, fs
 end
 
 local function newButton(parent, name, text, w, x, y, onclick, h)
-	local b = CreateFrame("Button", name, parent)
-	b:SetWidth(w)
-	b:SetHeight(h or 22)
-	b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-	paint(b, THEME.btn)
-	local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	styleText(fs, 12, FONT_SEMI)
-	if fs.SetShadowOffset then fs:SetShadowOffset(0, 0) end                -- no shadow: dark letters on gold came out smeared
+	local b, fs = plainButton(parent, name, text, w, x, y, onclick, h or 24, 12, FONT_SEMI)
 	fs:SetPoint("CENTER", b, "CENTER", 0, 0)
+	face(b, THEME.btn, THEME.btnEdge)
+	mouseFace(b)
+	return b
+end
+
+-- A switch with its name to the left of it, right-aligned in `w` pixels, as in the launcher's settings.
+local function newSwitch(parent, name, text, w, x, y, onclick, h)
+	local b, fs = plainButton(parent, name, text, w, x, y, onclick, h or 24, 12, FONT)
+	fs:SetPoint("LEFT", b, "LEFT", 0, 0)
+	fs:SetWidth(w - 44)
+	fs:SetHeight(14)
+	fs:SetJustifyH("RIGHT")
 	setColor(fs, THEME.text)
-	b:SetFontString(fs)
-	b:SetScript("OnEnter", function() hover(this, true) end)
-	b:SetScript("OnLeave", function() hover(this, false) end)
-	b:SetText(text)
-	b:SetScript("OnClick", safe(onclick))
+	local top = -math.floor(((h or 24) - 20) / 2)
+	local edge, fill, thumb = newBox(b, b, "BACKGROUND"), newBox(b, b, "BORDER"), newBox(b, b, "ARTWORK")
+	edge.Layout(w - 36, top, 36, 20, 10)
+	fill.Layout(w - 35, top - 1, 34, 18, 9)
+	function b.DrawSwitch(on)
+		b.on = on
+		edge.SetColor(on and THEME.accent or THEME.bgEdge)
+		fill.SetColor(on and THEME.accent or THEME.input)
+		thumb.Layout(on and (w - 17) or (w - 33), top - 3, 14, 14, 7)
+		thumb.SetColor(on and { 0.10, 0.10, 0.10 } or THEME.muted)
+	end
+	b:SetScript("OnEnter", function() edge.SetColor(THEME.goldLt) end)
+	b:SetScript("OnLeave", function() edge.SetColor(b.on and THEME.accent or THEME.bgEdge) end)
+	b.DrawSwitch(false)
+	return b
+end
+
+-- The one button a window wants pressed: the launcher's yellow PLAY.
+local function primary(b)
+	face(b, THEME.accent, THEME.accentHi)
 	return b
 end
 
@@ -686,24 +894,24 @@ local function newDropdown(parent, name, text, w, x, y, onclick, h)
 	local b = newButton(parent, name, text, w, x, y, onclick, h or 26)
 	local fs = b:GetFontString()
 	fs:ClearAllPoints()
-	fs:SetPoint("LEFT", b, "LEFT", 10, 0)
-	fs:SetWidth(w - 34)
+	fs:SetPoint("LEFT", b, "LEFT", 14, 0)
+	fs:SetWidth(w - 44)
 	fs:SetHeight(14)
 	fs:SetJustifyH("LEFT")
-	local arrow = b:CreateTexture(nil, "OVERLAY")                             -- a small triangle pointing down
+	styleText(fs, 12, FONT)
+	local arrow = b:CreateTexture(nil, "OVERLAY")
 	arrow:SetTexture(Panel.ART .. "IconDown.tga")
-	arrow:SetWidth(10)
-	arrow:SetHeight(10)
-	arrow:SetPoint("RIGHT", b, "RIGHT", -11, 0)
-	arrow:SetVertexColor(THEME.muted[1], THEME.muted[2], THEME.muted[3], 1)
+	arrow:SetWidth(14)
+	arrow:SetHeight(14)
+	arrow:SetPoint("RIGHT", b, "RIGHT", -12, 0)
 	b.arrow = arrow
 	return b
 end
 
 local TEXT_STYLE = {                       -- the client's font objects, by the look they were asked for: size and colour
-	GameFontNormalLarge = { 22, "text", FONT_TITLE }, GameFontNormal = { 14, "accent", FONT_TITLE }, GameFontNormalSmall = { 12, "muted", FONT_REG },
+	GameFontNormalLarge = { 20, "text", FONT_SEMI }, GameFontNormal = { 14, "text", FONT_SEMI }, GameFontNormalSmall = { 12, "muted" },
 	GameFontHighlight = { 14, "text" }, GameFontHighlightSmall = { 12, "text" },
-	GameFontDisable = { 13, "muted", FONT_REG }, GameFontDisableSmall = { 11, "muted", FONT_REG },
+	GameFontDisable = { 13, "muted" }, GameFontDisableSmall = { 11, "muted" },
 }
 
 local function newText(parent, font, x, y, w, h, justify)
@@ -721,18 +929,24 @@ local function newText(parent, font, x, y, w, h, justify)
 	return fs
 end
 
--- The small x at the top right of a window.
+local function newIcon(parent, file, size, x, y, c)
+	local t = parent:CreateTexture(nil, "OVERLAY")
+	t:SetTexture(Panel.ART .. file)
+	t:SetWidth(size)
+	t:SetHeight(size)
+	t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	t:SetVertexColor(c[1], c[2], c[3], 1)
+	return t
+end
+
+-- The yellow x at the top right of a window: no face, as in the launcher.
 local function closeButton(parent, name, onclick)
-	local b = newButton(parent, name, "", 22, 0, 0, onclick or function() parent:Hide() end, 22)
+	local b = plainButton(parent, name, "", 24, 0, 0, onclick or function() parent:Hide() end, 24, 12, FONT)
 	b:ClearAllPoints()
-	b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -8)
-	local x = b:CreateTexture(nil, "OVERLAY")                                  -- a heavy cross
-	x:SetTexture(Panel.ART .. "IconClose.tga")
-	x:SetWidth(11)
-	x:SetHeight(11)
-	x:SetPoint("CENTER", b, "CENTER", 0, 0)
-	x:SetVertexColor(THEME.text[1], THEME.text[2], THEME.text[3], 1)
-	b.icon = x
+	b:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -12, -12)
+	b.icon = newIcon(b, "IconClose.tga", 18, 3, -3, THEME.accent)
+	b:SetScript("OnEnter", function() b.icon:SetVertexColor(1, 1, 1, 1) end)
+	b:SetScript("OnLeave", function() b.icon:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1) end)
 	return b
 end
 
@@ -752,21 +966,24 @@ local function buttonIcon(b, file, size)
 	return t
 end
 
--- A section title.
-local function heading(parent, text, y)
-	local fs = newText(parent, "GameFontNormal", 24, y, 300, 16)
-	fs:SetText(string.upper(text))
+-- A section title over its card: a yellow line icon and the words.
+local function heading(parent, text, y, icon)
+	if icon then newIcon(parent, icon, 18, 18, y + 1, THEME.accent) end
+	local fs = newText(parent, "GameFontNormal", icon and 42 or 24, y, 300, 18)
+	fs:SetText(text)
 	return fs
 end
 
--- A raised panel inside a window: a one-pixel edge and a slightly lighter fill, drawn behind the texts (textures, so the texts stay above).
-local function card(f, top, bottom)
-	local o = newBox(f, f, "BACKGROUND")
-	o.Layout(12, top, Panel.WIDTH - 24, top - bottom, 7)
+-- A see-through rounded card in a window, below its heading (`rule` pixels down). Drawn above the window and below its texts (OVERLAY).
+local function card(f, top, bottom, rule)
+	top = top - (rule or 0)
+	local w, h = Panel.WIDTH - 24, top - bottom
+	local c = newBox(f, f, "ARTWORK")
+	c.Layout(12, top, w, h, 12)
+	c.SetColor(THEME.card, THEME.cardAlpha)
+	local o = newBox(f, f, "ARTWORK", true)
+	o.Layout(12, top, w, h, 12)
 	o.SetColor(THEME.edge)
-	local c = newBox(f, f, "BORDER")
-	c.Layout(13, top - 1, Panel.WIDTH - 26, top - bottom - 2, 6)
-	c.SetColor(THEME.card)
 	return c
 end
 
@@ -787,7 +1004,7 @@ local function restorePos(frame, key, point, x, y)
 	end
 end
 
--- A slider: a thin dark track with a purple fill up to a small handle, `min`..`max` in `step`s. Dragging calls `show(value)` at once
+-- A slider: a dark track with a yellow fill up to a round handle, `min`..`max` in `step`s. Dragging calls `show(value)` at once
 -- (to draw the number) and `commit(value)` once the slider has rested for Panel.SLIDER_SEND_S. If the client will not make a Slider, the row
 -- gets a minus and a plus button that move it by one step of a tenth of its range, and the same two functions are called.
 -- s.Set(v) moves it without calling either (the model drawing itself); s.Enable(on) turns it on or off.
@@ -797,7 +1014,7 @@ local function newSlider(parent, key, x, y, w, minv, maxv, step, show, commit)
 		if not (s.frame and s.fillBox) then return end
 		local frac = (s.value - minv) / (maxv - minv)
 		if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
-		s.fillBox.Layout(0, -5, math.max(5, math.floor(frac * (w - 10) + 5)), 5, 2)
+		s.fillBox.Layout(1, -5, math.max(6, math.floor(frac * (w - 16) + 7)), 6, 3)
 	end
 	local function moved(v)
 		s.value = v
@@ -818,14 +1035,17 @@ local function newSlider(parent, key, x, y, w, minv, maxv, step, show, commit)
 		if th then
 			th:SetWidth(14)
 			th:SetHeight(14)
-			th:SetVertexColor(0.95, 0.95, 1.0, 1)
+			th:SetVertexColor(1, 1, 1, 1)
 		end
 		local track = newBox(f, f, "BACKGROUND")
-		track.Layout(0, -5, w, 5, 2)
-		track.SetColor(THEME.track)
-		s.fillBox = newBox(f, f, "BORDER")
+		track.Layout(0, -4, w, 8, 4)
+		track.SetColor(THEME.edge)
+		local inner = newBox(f, f, "BORDER")
+		inner.Layout(1, -5, w - 2, 6, 3)
+		inner.SetColor(THEME.track)
+		s.fillBox = newBox(f, f, "ARTWORK")
 		s.fillBox.SetColor(THEME.accent)
-		s.fillBox.Layout(0, -5, 5, 5, 2)
+		s.fillBox.Layout(1, -5, 6, 6, 3)
 		f:EnableMouse(true)
 		f:SetValue(minv)
 		f:SetScript("OnValueChanged", function()
@@ -935,9 +1155,8 @@ end
 -- What Wizard.lua borrows to look like the panel.
 Panel.UI = { newButton = newButton, newText = newText, heading = heading, buttonIcon = buttonIcon, newSlider = newSlider, sliderRow = sliderRow,
 	safe = safe, fail = fail, setColor = setColor, buttonText = buttonText, savePos = savePos, restorePos = restorePos,
-	BACKDROP = BACKDROP, BOX_BACKDROP = BOX_BACKDROP, SLIDER_BACKDROP = SLIDER_BACKDROP,
-	paint = paint, closeButton = closeButton, newDropdown = newDropdown, setEnabled = setEnabled, setSelected = setSelected, card = card,
-	THEME = THEME, WHITE = WHITE, FLAT = FLAT, styleText = styleText, FONT = FONT, FONT_SEMI = FONT_SEMI, FONT_TITLE = FONT_TITLE }
+	paint = paint, primary = primary, closeButton = closeButton, newDropdown = newDropdown, setEnabled = setEnabled, setSelected = setSelected, card = card,
+	THEME = THEME, WHITE = WHITE, styleText = styleText, FONT = FONT, FONT_SEMI = FONT_SEMI, newIcon = newIcon }
 
 -- A list of the microphones (kind "in") or speakers ("out"), one row each with the chosen one ticked: "System default" first, then what Windows has.
 -- A click calls onPick(kind, name, index). Refresh(model) redraws it; the rows are only as many as there are devices.
@@ -954,14 +1173,16 @@ function Panel.NewDeviceList(parent, kind, x, y, w, onPick)
 		if hl then hl:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 0.25) end
 		if hl and hl.SetBlendMode then hl:SetBlendMode("ADD") end
 		b.mark = b:CreateTexture(nil, "OVERLAY")
-		b.mark:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+		b.mark:SetTexture(Panel.ART .. "IconCheck.tga")
+		b.mark:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
 		b.mark:SetWidth(16)
 		b.mark:SetHeight(16)
 		b.mark:SetPoint("LEFT", b, "LEFT", 2, 0)
 		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		b.text:SetPoint("LEFT", b, "LEFT", 22, 0)
-		b.text:SetWidth(w - 26)
-		b.text:SetHeight(12)
+		styleText(b.text, 12)
+		b.text:SetPoint("LEFT", b, "LEFT", 24, 0)
+		b.text:SetWidth(w - 28)
+		b.text:SetHeight(14)
 		b.text:SetJustifyH("LEFT")
 		b.index = i
 		b:SetScript("OnClick", safe(function() if this.label and onPick then onPick(kind, this.label, this.index) end end))
@@ -979,7 +1200,7 @@ function Panel.NewDeviceList(parent, kind, x, y, w, onPick)
 				b.label, b.full = (i == 0) and "default" or name, name
 				b.text:SetText(name)
 				if chosen == i then b.mark:Show() else b.mark:Hide() end
-				setColor(b.text, chosen == i and PC.ok or PC.text)
+				setColor(b.text, chosen == i and THEME.accent or THEME.text)
 				b:Show()
 			else
 				b.label, b.full = nil, nil
@@ -995,25 +1216,16 @@ end
 
 -- A thin bar that fills with the microphone's level (the setup pages' meter: the same dB scale as the panel's sensitivity bar).
 function Panel.NewMeter(parent, x, y, w)
-	local bg = parent:CreateTexture(nil, "BACKGROUND")
-	bg:SetTexture(WHITE)
-	bg:SetVertexColor(THEME.track[1], THEME.track[2], THEME.track[3], 1)
-	bg:SetWidth(w)
-	bg:SetHeight(8)
-	bg:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-	local fill = parent:CreateTexture(nil, "ARTWORK")
-	fill:SetTexture(WHITE)
-	fill:SetHeight(8)
-	fill:SetWidth(1)
-	fill:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	local bg, fill = newBox(parent, parent, "ARTWORK"), newBox(parent, parent, "OVERLAY")
+	bg.SetColor(THEME.track)
+	local function track() bg.Layout(x, y, w, 10, 5) end
+	track()
 	local meter = { bg = bg, fill = fill, w = w, pct = 0, shownPct = 0, hidden = false }
 	local function draw()
 		if meter.hidden then return end
 		local pct = meter.shownPct
-		fill:SetWidth(math.max(1, w * pct / 100))
-		local c = (pct >= 92) and PC.bad or ((pct >= 75) and PC.warn or THEME.green)
-		fill:SetVertexColor(c[1], c[2], c[3], 1)
-		if pct <= 0.5 then fill:Hide() else fill:Show() end
+		if pct <= 0.5 then fill.Hide() else fill.Layout(x + 1, y - 1, math.max(8, math.floor((w - 2) * pct / 100)), 8, 4) end
+		fill.SetColor((pct >= 92) and PC.bad or THEME.accent)
 	end
 	function meter.Set(pct)
 		pct = OV.clamp(pct or 0, 0, 100)
@@ -1032,8 +1244,8 @@ function Panel.NewMeter(parent, x, y, w)
 		end)
 		meter.frame = ef
 	end
-	function meter.Show() meter.hidden = false; bg:Show(); draw() end
-	function meter.Hide() meter.hidden = true; bg:Hide(); fill:Hide() end
+	function meter.Show() meter.hidden = false; track(); draw() end
+	function meter.Hide() meter.hidden = true; bg.Hide(); fill.Hide() end
 	meter.Set(0)
 	return meter
 end
@@ -1059,7 +1271,7 @@ function Panel.NewGateBar(parent, x, y, w, h, commit)
 	t:SetHeight(h)
 	t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
 	t:EnableMouse(true)
-	paint(t, THEME.track, THEME.edge, 4)
+	paint(t, THEME.track, THEME.edge, 6)
 	bar.frame = t
 	local function segBox(c, layer)
 		local b = newBox(t, t, layer)
@@ -1087,10 +1299,11 @@ function Panel.NewGateBar(parent, x, y, w, h, commit)
 	bar.label:SetHeight(14)
 	bar.label:SetJustifyH("CENTER")
 	local function px(db) return 1 + Panel.DbToPct(db) / 100 * (w - 2) end
-	local function seg(b, x0, x1)
-		if x1 - x0 >= 1 then b.Layout(x0, -1, x1 - x0, h - 2, 3) else b.Hide() end
+	local function seg(b, x0, x1, side)                                         -- round where it meets the track's end, straight where two colours meet
+		x0, x1 = math.floor(x0 + 0.5), math.floor(x1 + 0.5)
+		if x1 - x0 >= 1 then b.Layout(x0, -1, x1 - x0, h - 2, (x1 - x0 >= 5) and 5 or 0, side) else b.Hide() end
 	end
-	local LOUD = { 0.92, 0.27, 0.27 }
+	local LOUD = THEME.dangerHi
 	function bar.Draw()
 		local lx = bar.shown and px(bar.shown) or 1
 		bar.amber.SetColor(bar.loud and LOUD or THEME.amber)                      -- red: loud enough to be heard at yell distance
@@ -1099,21 +1312,21 @@ function Panel.NewGateBar(parent, x, y, w, h, commit)
 		if bar.mode == "off" then
 			bar.amberDim.Hide()
 			bar.amber.Hide()
-			seg(bar.green, 1, lx)
+			seg(bar.green, 1, lx, "L")
 			bar.handle:Hide()
 			bar.label:SetText("")
 		else
 			local tx = px(bar.thr)
-			seg(bar.amberDim, 1, math.min(w - 1, tx + 2))                           -- (the two colours meet under the handle, which is four wide)
-			seg(bar.amber, 1, math.min(lx, tx + 2))
-			if lx > tx then seg(bar.green, tx - 2, lx) else bar.green.Hide() end
+			seg(bar.amberDim, 1, math.min(w - 1, tx + 2), "L")                           -- (the two colours meet under the handle, which is four wide)
+			seg(bar.amber, 1, math.min(lx, tx + 2), "L")
+			if lx > tx then seg(bar.green, tx - 2, lx, "R") else bar.green.Hide() end
 			bar.handleFrame:ClearAllPoints()
 			bar.handleFrame:SetPoint("TOPLEFT", t, "TOPLEFT", tx - 2, 4)
 			bar.handle:ClearAllPoints()
 			bar.handle:SetPoint("TOPLEFT", bar.handleFrame, "TOPLEFT", 0, 0)
 			bar.handle:SetWidth(4)
 			bar.handle:SetHeight(h + 8)
-			local hc = (bar.mode == "manual") and { 0.96, 0.96, 1.0 } or THEME.muted
+			local hc = (bar.mode == "manual") and { 1, 1, 1 } or THEME.muted
 			bar.handle:SetVertexColor(hc[1], hc[2], hc[3], 1)
 			bar.handle:Show()
 			bar.label:ClearAllPoints()
@@ -1194,9 +1407,9 @@ function Panel.Build()
 	paint(f, THEME.bg, THEME.edge)
 	restorePos(f, "panelPos", "CENTER", 0, 40)
 	f:Hide()
-	card(f, -84, -346)
-	card(f, -354, -486)
-	card(f, -494, -630)
+	card(f, -84, -348, 24)
+	card(f, -354, -488, 24)
+	card(f, -494, -630, 34)
 
 	-- the header: name, connection status, mute and the two deafens
 	f.logo = f:CreateTexture(nil, "OVERLAY")
@@ -1232,18 +1445,18 @@ function Panel.Build()
 	buttonIcon(f.bDeaf, "VoiceDeafened.tga")
 
 	-- Microphone: device, boost, mode and key, calibrate, the one sensitivity bar, the test
-	heading(f, "Microphone", -92)
+	heading(f, "Microphone", -85, "IconMic.tga")
 	local lab = newText(f, "GameFontHighlightSmall", 24, -122, 100, 14)
 	lab:SetText("Input device")
 	f.bMicDev = newDropdown(f, "EqVoicePanelMicDevice", "System default", 328, 128, -116, function() Panel.OpenPicker("in") end)
 	f.sIn, f.inText = sliderRow(f, "Input", "Boost", -152, 0, 200, 1, 56,
 		function(v) return string.format("%d%%", v) end, function(v) Panel.SetInput(v) end, { 24, 100, 128, 258, 394 })
-	f.bOpen = newButton(f, "EqVoicePanelOpenMic", "Open mic", 108, 24, -182, function() Panel.SetMode("open") end, 28)
-	f.bPtt = newButton(f, "EqVoicePanelPtt", "Push to talk", 118, 132, -182, function() Panel.SetMode("ptt") end, 28)
-	f.bKey = newButton(f, "EqVoicePanelKey", "Keybind: F9", 108, 258, -182, function()
-		if Panel.capturing then Panel.StopCapture("key not changed") else Panel.CaptureKey() end
+	f.bOpen = newButton(f, "EqVoicePanelOpenMic", "Open mic", 78, 24, -182, function() Panel.SetMode("open") end, 28)
+	f.bPtt = newButton(f, "EqVoicePanelPtt", "Push to talk", 96, 104, -182, function() Panel.SetMode("ptt") end, 28)
+	f.bKey = newButton(f, "EqVoicePanelKey", "Keybind: F9", 174, 202, -182, function()
+		if Panel.capturing then Panel.StopCapture("hotkey not changed") else Panel.CaptureKey() end
 	end, 28)
-	f.bSetup = newButton(f, "EqVoicePanelSetup", "Calibrate", 82, 374, -182, function() Panel.StartSetup() end, 28)
+	f.bSetup = newButton(f, "EqVoicePanelSetup", "Calibrate", 76, 380, -182, function() Panel.StartSetup() end, 28)
 
 	local sens = newText(f, "GameFontHighlightSmall", 24, -222, 260, 14)
 	sens:SetText("Input sensitivity")
@@ -1257,24 +1470,21 @@ function Panel.Build()
 	end)
 	f.meter = f.sGate                                                      -- (the one bar is the meter: there is no second one)
 	f.gateNote = newText(f, "GameFontDisableSmall", 24, -296, 432, 12)
-	f.bTestMic = newButton(f, "EqVoicePanelTestMic", "Test Microphone", 120, 24, -316, function()
+	f.bTestMic = newButton(f, "EqVoicePanelTestMic", "Test Microphone", 212, 24, -316, function()
 		local m = Panel.Model(OV.Now())
 		Panel.SetMicTest(not m.mt)
 	end, 26)
-	f.bDenoise = newButton(f, "EqVoicePanelDenoise", "Noise Suppression: On", 160, 150, -316, function()
+	f.bDenoise = newSwitch(f, "EqVoicePanelDenoise", "Noise suppression", 212, 244, -316, function()
 		local m = Panel.Model(OV.Now())
 		Panel.SetDenoise(not m.dn)
 	end, 26)
-	f.bWhisper = newButton(f, "EqVoicePanelWhisper", "Whisper: none", 140, 316, -316, function()
-		if Panel.capturing then Panel.StopCapture("key not changed") else Panel.CaptureKey("wkey") end
-	end, 26)
 
 	-- Speaker: device, volume, where voices are heard from
-	heading(f, "Speaker", -362)
+	heading(f, "Speaker", -355, "IconSound.tga")
 	local lab2 = newText(f, "GameFontHighlightSmall", 24, -392, 100, 14)
 	lab2:SetText("Output device")
 	f.bSpkDev = newDropdown(f, "EqVoicePanelSpeakerDevice", "System default", 328, 128, -386, function() Panel.OpenPicker("out") end)
-	f.sVol, f.volText = sliderRow(f, "Volume", "Output volume", -424, 0, 100, 1, 56,
+	f.sVol, f.volText = sliderRow(f, "Volume", "Output volume", -424, 0, 200, 1, 56,
 		function(v) return string.format("%d%%", v) end, function(v) Panel.SetVolume(v) end, { 24, 100, 128, 258, 394 })
 	f.sVol.live = true
 	local lab3 = newText(f, "GameFontHighlightSmall", 24, -458, 100, 14)
@@ -1289,10 +1499,10 @@ function Panel.Build()
 	end
 
 	-- Nearby players, the overhead icons and the blocklist
-	heading(f, "Nearby", -502)
+	heading(f, "Nearby", -502, "IconFriends.tga")
 	f.nearHint = newText(f, "GameFontDisableSmall", 104, -505, 124, 12)
 	f.nearHint:SetText("")                                                         -- (kept, empty: no small grey text beside the heading)
-	f.bOverhead = newButton(f, "EqVoicePanelOverhead", "Overhead icons: On", 132, 228, -500, function() Panel.SetOverhead(not Panel.OverheadOn()) end, 24)
+	f.bOverhead = newSwitch(f, "EqVoicePanelOverhead", "Overhead icons", 152, 204, -500, function() Panel.SetOverhead(not Panel.OverheadOn()) end, 24)
 	f.bBlock = newButton(f, "EqVoicePanelBlock", "Blocklist", 88, 368, -500, function() Panel.ToggleBlocklist() end, 24)
 	f.rows, f.rowName, f.rowInfo = {}, {}, {}
 	for i = 1, Panel.ROWS do
@@ -1306,7 +1516,7 @@ function Panel.Build()
 	f.nearArea:EnableMouse(true)
 	f.nearArea:EnableMouseWheel(true)
 	f.nearArea:SetScript("OnMouseWheel", function() Panel.ScrollNearby((arg1 or 0) > 0 and -1 or 1) end)
-	f.nearTrack = f:CreateTexture(nil, "ARTWORK")
+	f.nearTrack = f:CreateTexture(nil, "OVERLAY")
 	f.nearTrack:SetTexture(WHITE)
 	f.nearTrack:SetVertexColor(THEME.track[1], THEME.track[2], THEME.track[3], 1)
 	f.nearTrack:SetWidth(3)
@@ -1323,8 +1533,6 @@ function Panel.Build()
 	f.nobody = newText(f, "GameFontHighlightSmall", 24, -536, 432, 14)
 	f.nobody2 = newText(f, "GameFontDisableSmall", 24, -554, 432, 12)
 	f.muteNote = newText(f, "GameFontDisableSmall", 24, -616, 432, 12)
-	f.hint = newText(f, "GameFontDisableSmall", 24, -614, 300, 12)
-	f.bReport = newButton(f, "EqVoicePanelReport", "Export Logs", 100, 356, -611, function() Panel.Command("report", "1") end, 17)
 
 	if UISpecialFrames then table.insert(UISpecialFrames, "EqVoicePanel") end
 	f:SetScript("OnShow", function() Panel.dirty = true end)
@@ -1342,19 +1550,19 @@ function Panel.Dialog(opts)
 			f:SetFrameLevel(60)
 			f:EnableMouse(true)
 			f:SetClampedToScreen(true)
-			paint(f, THEME.bg, THEME.edge)
 			f:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
 			f:Hide()
 			f.text = newText(f, "GameFontHighlight", 20, -20, 340, 40, "CENTER")
 			f.btn = {}
 			for i = 1, 2 do f.btn[i] = newButton(f, "EqVoiceDialogButton" .. i, "", 90, 24, -124, function() end, 26) end
-			f.cb = newButton(f, "EqVoiceDialogCheck", "", 18, 24, -96, function() end, 18)
-			f.cb.mark = f.cb:CreateTexture(nil, "OVERLAY")
-			f.cb.mark:SetTexture(WHITE)
-			f.cb.mark:SetWidth(10)
-			f.cb.mark:SetHeight(10)
-			f.cb.mark:SetPoint("CENTER", f.cb, "CENTER", 0, 0)
-			f.cb.mark:SetVertexColor(THEME.accent[1], THEME.accent[2], THEME.accent[3], 1)
+			f.cb = plainButton(f, "EqVoiceDialogCheck", "", 18, 24, -96, function() end, 18, 12, FONT)
+			paint(f.cb, THEME.input, THEME.bgEdge, 5)
+			f.cb.mark = newBox(f.cb, f.cb, "ARTWORK")                                 -- ticked: the box is yellow with a dark tick
+			f.cb.mark.SetColor(THEME.accent)
+			f.cb.tick = newIcon(f.cb, "IconCheck.tga", 14, 2, -2, THEME.ink)
+			function f.cb.Draw()
+				if f.cb.checked then f.cb.mark.Layout(0, 0, 18, 18, 5); f.cb.tick:Show() else f.cb.mark.Hide(); f.cb.tick:Hide() end
+			end
 			f.cbText = newText(f, "GameFontHighlightSmall", 48, -99, 300, 14)
 			Panel.dialog = f
 		end
@@ -1362,7 +1570,6 @@ function Panel.Dialog(opts)
 		local w, h = opts.width or 380, opts.height or 170
 		f:SetWidth(w)
 		f:SetHeight(h)
-		f.rbox.rad = nil                                                       -- (the rounded background is laid out again for the new size)
 		paint(f, THEME.bg, THEME.edge)
 		f.text:ClearAllPoints()
 		f.text:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -20)
@@ -1379,6 +1586,7 @@ function Panel.Dialog(opts)
 				elseif i == 1 then b:SetPoint("TOPLEFT", f, "TOPLEFT", (w - 200) / 2, by)
 				else b:SetPoint("TOPLEFT", f, "TOPLEFT", (w - 200) / 2 + 110, by) end             -- the last button is on the right
 				buttonText(b, spec[1])
+				if i == nb then primary(b) else face(b, THEME.btn, THEME.btnEdge) end
 				b:SetScript("OnClick", safe(function() f:Hide(); if spec[2] then spec[2](f.cb.checked) end end))
 				b:Show()
 			else
@@ -1386,7 +1594,7 @@ function Panel.Dialog(opts)
 			end
 		end
 		f.cb.checked = false
-		f.cb.mark:Hide()
+		f.cb.Draw()
 		if opts.check then
 			f.cb:ClearAllPoints()
 			f.cb:SetPoint("TOPLEFT", f, "TOPLEFT", 24, by + 30)
@@ -1394,7 +1602,7 @@ function Panel.Dialog(opts)
 			f.cbText:SetPoint("TOPLEFT", f, "TOPLEFT", 48, by + 27)
 			f.cb:SetScript("OnClick", safe(function()
 				f.cb.checked = not f.cb.checked
-				if f.cb.checked then f.cb.mark:Show() else f.cb.mark:Hide() end
+				f.cb.Draw()
 			end))
 			f.cbText:SetText(opts.check[1])
 			f.cb:Show(); f.cbText:Show()
@@ -1441,7 +1649,7 @@ function Panel.ScrollNearby(delta)
 	end
 end
 
--- The EqVoice program is not running (it does not start with Windows unless the player chose that): say so in the middle of the screen, once for
+-- The EqVoice program is not running (it starts with the game, so something stopped it): say so in the middle of the screen, once for
 -- each time it is missing, and take the window away by itself when the program appears. "Don't show again" lasts for this game session only.
 function Panel.CheckAppMissing(now)
 	if not (OV.db and OV.db.ui) or not OV.started then return end
@@ -1459,8 +1667,8 @@ function Panel.CheckAppMissing(now)
 	if Panel.appWarned or now - Panel.appDownSince < Panel.APP_WAIT_S then return end
 	if Panel.dialog and Panel.dialog:IsShown() then return end                       -- another window is up: ask again next time round
 	Panel.appWarned, Panel.appDialogUp = true, true
-	Panel.Dialog({ text = "EqVoice is not running, so voice chat will not work yet.\n\nStart EqVoice from your Start menu (or desktop). The game connects to it by itself, and this window goes away.",
-		width = 400, height = 200,
+	Panel.Dialog({ text = "EqVoice is not running, so voice chat will not work yet.\n\nIt normally starts with the game. Restart WoW; if this comes back, check that your antivirus did not remove EqVoice and add it again in EqUpdater.",
+		width = 420, height = 212,
 		buttons = { { "Okay", function(noMore) Panel.appDialogUp = false; if noMore then Panel.appMuted = true end end } },
 		check = { "Don't show again this session" } })
 end
@@ -1512,9 +1720,8 @@ function Panel.BuildPlayer()
 	f.bBlock = newButton(f, "EqVoicePlayerBlock", "Block", 124, 154, -134, function()
 		if Panel.playerWho then Panel.SetPlayerBlock(Panel.playerWho, not Panel.IsPlayerBlocked(Panel.playerWho, OV.Now())) end
 	end, 28)
-	local cross = buttonIcon(f.bBlock, "IconClose.tga", 11)                      -- a red cross on a red button
-	cross:SetVertexColor(1.0, 0.42, 0.42, 1)
-	paint(f.bBlock, THEME.blockBtn)
+	buttonIcon(f.bBlock, "IconClose.tga", 14)
+	face(f.bBlock, THEME.danger, THEME.dangerEdge)
 	if UISpecialFrames then table.insert(UISpecialFrames, "EqVoicePlayer") end
 	f:SetScript("OnShow", function() Panel.dirty = true end)
 	Panel.player = f
@@ -1555,8 +1762,7 @@ local function applyPlayer(f, m, now)
 	buttonText(f.bMute, muted and "Unmute" or "Mute")
 	buttonText(f.bBlock, blocked and "Unblock" or "Block")
 	setSelected(f.bMute, muted, true)
-	paint(f.bBlock, blocked and THEME.blockLit or THEME.blockBtn)                -- the whole button is red; brighter while they are blocked
-	setColor(f.bBlock:GetFontString(), THEME.text)
+	face(f.bBlock, blocked and THEME.dangerHi or THEME.danger, THEME.dangerEdge)                -- red; brighter while they are blocked
 	if row then
 		f.sub:SetText(string.format("%s%s", row.dist and (string.format("%d yd away", math.floor(row.dist + 0.5))) or "out of range", row.connected and "" or "  (connecting)"))
 	else
@@ -1613,7 +1819,7 @@ function Panel.OpenPicker(kind)
 	Panel.Refresh()
 end
 
--- A frame over the whole screen that takes the next key press, and nothing else, while "change key" is waiting.
+-- A frame over the whole screen that takes the keys, and nothing else, while "change hotkey" is waiting.
 function Panel.BuildCapture()
 	if Panel.capture then return Panel.capture end
 	if not CreateFrame or not UIParent then return nil end
@@ -1624,6 +1830,9 @@ function Panel.BuildCapture()
 	c:EnableMouse(true)
 	c:SetScript("OnKeyDown", safe(function() Panel.OnCapturedKey(arg1) end))
 	c:SetScript("OnMouseDown", safe(function() Panel.OnCapturedKey(arg1) end))
+	c:SetScript("OnKeyUp", safe(function() Panel.OnCaptureRelease() end))
+	c:SetScript("OnMouseUp", safe(function() Panel.OnCaptureRelease() end))
+	c:SetScript("OnUpdate", safe(function() if Panel.capturing then Panel.CaptureModifiers() end end))
 	c:Hide()
 	Panel.capture = c
 	return c
@@ -1652,7 +1861,7 @@ function Panel.BuildSetup()
 	f.text = newText(f, "GameFontHighlight", 28, -64, 324, 52, "CENTER")
 	f.left = newText(f, "GameFontNormalLarge", 20, -118, 340, 18, "CENTER")
 	f.bCancel = newButton(f, "EqVoiceSetupCancel", "Cancel", 100, 140, -150, function() Panel.EndSetup() end)
-	f.bDone = newButton(f, "EqVoiceSetupDone", "Done", 100, 140, -150, function() Panel.EndSetup() end)
+	f.bDone = primary(newButton(f, "EqVoiceSetupDone", "Done", 100, 140, -150, function() Panel.EndSetup() end))
 	Panel.setup = f
 	return f
 end
@@ -1707,39 +1916,38 @@ function Panel.BuildBlocklist()
 		local row = { name = newText(f, "GameFontHighlight", 22, y - 4, 200, 14) }
 		row.btn = newButton(f, "EqVoiceBlocklistRow" .. i, "Unblock", 76, 246, y, function()
 			if Panel.blWho and Panel.blWho[i] then Panel.SetPlayerMute(Panel.blWho[i], false) end
-		end)
+		end, 18)
 		f.rows[i] = row
 	end
 	f.empty = newText(f, "GameFontDisable", 22, -80, 296, 14)
 	f.prev = newButton(f, "EqVoiceBlocklistPrev", "", 30, 22, -282, function() Panel.blPage = math.max(1, Panel.blPage - 1); Panel.dirty = true end)
 	f.next = newButton(f, "EqVoiceBlocklistNext", "", 30, 58, -282, function() Panel.blPage = Panel.blPage + 1; Panel.dirty = true end)
-	for _, side in ipairs({ { f.prev, "IconLeft.tga" }, { f.next, "IconRight.tga" } }) do        -- a solid triangle each way
+	for _, side in ipairs({ { f.prev, "IconLeft.tga" }, { f.next, "IconRight.tga" } }) do
 		local g = side[1]:CreateTexture(nil, "OVERLAY")
 		g:SetTexture(Panel.ART .. side[2])
 		g:SetWidth(12)
 		g:SetHeight(12)
 		g:SetPoint("CENTER", side[1], "CENTER", 0, 0)
-		g:SetVertexColor(THEME.text[1], THEME.text[2], THEME.text[3], 1)
 		side[1].icon = g
 	end
 	f.page = newText(f, "GameFontHighlightSmall", 96, -287, 200, 12)
 	local lab = newText(f, "GameFontNormalSmall", 22, -318, 280, 12)
 	lab:SetText("Block a player")
 	local eb = CreateFrame("EditBox", "EqVoiceBlocklistInput", f)
-	eb:SetWidth(150)
-	eb:SetHeight(22)
+	eb:SetWidth(136)
+	eb:SetHeight(24)
 	eb:SetPoint("TOPLEFT", f, "TOPLEFT", 22, -336)
 	eb:SetFontObject(GameFontHighlight)
 	eb:SetAutoFocus(false)
 	eb:SetMaxLetters(24)
-	eb:SetTextInsets(6, 6, 0, 0)
-	paint(eb, THEME.track, THEME.edge)
+	eb:SetTextInsets(10, 10, 0, 0)
+	paint(eb, THEME.input, THEME.edge)
 	if eb.SetFont then eb:SetFont(FONT, 13) end
 	eb:SetScript("OnEscapePressed", function() this:ClearFocus() end)
 	eb:SetScript("OnEnterPressed", safe(function() Panel.BlockTyped() end))
 	f.input = eb
-	f.bAdd = newButton(f, "EqVoiceBlocklistAdd", "Block", 64, 180, -336, function() Panel.BlockTyped() end)
-	f.bTarget = newButton(f, "EqVoiceBlocklistTarget", "Block target", 82, 248, -336, function() Panel.BlockTarget() end)
+	f.bAdd = newButton(f, "EqVoiceBlocklistAdd", "Block", 60, 164, -336, function() Panel.BlockTyped() end)
+	f.bTarget = newButton(f, "EqVoiceBlocklistTarget", "Block target", 94, 230, -336, function() Panel.BlockTarget() end)
 	if UISpecialFrames then table.insert(UISpecialFrames, "EqVoiceBlocklist") end
 	f:SetScript("OnShow", function() Panel.dirty = true end)
 	Panel.blocklist = f
@@ -1809,6 +2017,7 @@ function Panel.GateNote(m)
 	if not m.alive then return "", THEME.muted end
 	if m.deaf then return "Deafened: nothing is sent.", THEME.muted end
 	if m.mute then return "Muted: nothing is sent.", THEME.muted end
+	if m.mode == "ptt" and not m.bound then return "No push-to-talk key is set: nothing is sent.", PC.warn end
 	if m.gate == "off" then return "Sensitivity off: all sound is sent" .. (m.mode == "ptt" and (" while you hold " .. m.key .. ".") or "."), THEME.muted end
 	if not m.ghas then return "", THEME.muted end
 	if m.gopen then
@@ -1844,21 +2053,13 @@ local function applyModel(f, m)
 	setSelected(f.bMute, m.mute, true)
 	setSelected(f.bDeaf, m.deaf, true)
 	-- the key: what it does depends on the mode (hold to talk, or press to mute and unmute)
-	if m.capturing and m.capFor == "key" then
-		buttonText(f.bKey, "Press a key...")
+	if m.capturing then
+		buttonText(f.bKey, m.held ~= "" and (m.held .. " ...") or "Press the keys...")
 		setSelected(f.bKey, true)
 	else
-		buttonText(f.bKey, "Keybind: " .. m.key)
+		buttonText(f.bKey, string.len(m.key) > 16 and m.key or ("Keybind: " .. m.key))              -- (a long combination has the button to itself)
 		setSelected(f.bKey, false)
 	end
-	if m.capturing and m.capFor == "wkey" then
-		buttonText(f.bWhisper, "Press a key...")
-		setSelected(f.bWhisper, true)
-	else
-		buttonText(f.bWhisper, m.wkey == "none" and "Whisper: none" or ("Whisper: " .. m.wkey))
-		setSelected(f.bWhisper, m.wh)                                                 -- lit while the key is held
-	end
-	buttonText(f.bDenoise, m.dn and "Noise Suppression: On" or "Noise Suppression: Off")
 	setSelected(f.bDenoise, m.dn)
 	-- the sliders (a slider being dragged is left alone: the player's hand is what it shows)
 	if not f.sIn.Busy() then f.sIn.Set(m.input); f.inText:SetText(f.sIn.format(m.input)) end
@@ -1877,9 +2078,8 @@ local function applyModel(f, m)
 	local function short(s) return string.len(s) > 46 and (string.sub(s, 1, 45) .. "...") or s end
 	buttonText(f.bMicDev, short(m.micName))
 	buttonText(f.bSpkDev, short(m.spkName))
-	buttonText(f.bOverhead, "Overhead icons: " .. (Panel.OverheadOn() and "On" or "Off"))
 	setSelected(f.bOverhead, Panel.OverheadOn())
-	local list = { f.bOpen, f.bPtt, f.bMute, f.bDeaf, f.bKey, f.bSetup, f.bGManual, f.bGAuto, f.bGOff, f.bMicDev, f.bSpkDev, f.bReport, f.bTestMic, f.bDenoise, f.bWhisper }
+	local list = { f.bOpen, f.bPtt, f.bMute, f.bDeaf, f.bKey, f.bSetup, f.bGManual, f.bGAuto, f.bGOff, f.bMicDev, f.bSpkDev, f.bTestMic, f.bDenoise }
 	for i = 1, table.getn(list) do setEnabled(list[i], m.alive) end
 	for mode, b in pairs(f.bSpatial) do setEnabled(b, m.alive) end
 	f.sIn.Enable(m.alive); f.sVol.Enable(m.alive)
@@ -1920,12 +2120,6 @@ local function applyModel(f, m)
 	end
 	buttonText(f.bBlock, m.nmuted > 0 and string.format("Blocklist (%d)", m.nmuted) or "Blocklist")
 	f.muteNote:SetText("")
-	if m.rpt then
-		f.hint:SetText("Saved " .. m.rpt .. ". Drag it into your chat.")
-		setColor(f.hint, PC.ok)
-	else
-		f.hint:SetText("")                                                         -- no tips or notes: only the "log saved" message uses this line
-	end
 end
 
 -- The indicator: a small rounded button in the panel's own theme (deep navy, a ring and a microphone in the colour of the state): green = live,
@@ -1943,7 +2137,7 @@ function Panel.BuildIndicator()
 	b:SetClampedToScreen(true)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b:RegisterForDrag("LeftButton")
-	paint(b, THEME.card, THEME.edge, 8)
+	paint(b, THEME.menu, THEME.edge, 8)
 	b.glyph = b:CreateTexture(nil, "OVERLAY")                                   -- the voice picture for the state (applyIndicator picks the file)
 	b.glyph:SetTexture(Panel.ART .. "VoiceKnown.tga")
 	b.glyph:SetWidth(18)
@@ -1953,10 +2147,10 @@ function Panel.BuildIndicator()
 	local s = OV.db and OV.db.ui and OV.db.ui.indicatorPos
 	if s and s.point then restorePos(b, "indicatorPos", "TOP", 0, -64) end        -- otherwise Panel.Dock places it
 	b:SetScript("OnClick", safe(function()
-		if arg1 == "RightButton" then Panel.ToggleMute() else Panel.Toggle() end
+		if arg1 == "RightButton" then Panel.ToggleIcon(this.glyphFile == "VoiceDeafened.tga") else Panel.Toggle() end
 	end))
-	b:SetScript("OnEnter", function() hover(this, true) end)
-	b:SetScript("OnLeave", function() hover(this, false) end)
+	b:SetScript("OnEnter", function() setEdge(this, THEME.accent) end)
+	b:SetScript("OnLeave", function() setEdge(this, this.edgec) end)
 	b:SetScript("OnMouseDown", safe(function() this.glyph:SetPoint("CENTER", this, "CENTER", 1, -1) end))
 	b:SetScript("OnMouseUp", safe(function() this.glyph:SetPoint("CENTER", this, "CENTER", 0, 0) end))
 	b:SetScript("OnDragStart", function() Panel.dragging = true; this:StartMoving() end)
@@ -1985,7 +2179,7 @@ end
 
 local function applyIndicator(b, m)
 	b.badgeText = m.badge
-	paint(b, THEME.card, { m.color[1] * 0.8, m.color[2] * 0.8, m.color[3] * 0.8 }, 8)       -- the ring is the colour of the state
+	paint(b, THEME.menu, { m.color[1] * 0.8, m.color[2] * 0.8, m.color[3] * 0.8 }, 8)       -- the ring is the colour of the state
 	b.glyph:SetVertexColor(m.color[1], m.color[2], m.color[3])
 	local file = (m.alive and m.deaf) and "VoiceDeafened.tga" or (m.alive and m.mute) and "VoiceMuted.tga" or "VoiceKnown.tga"
 	if b.glyphFile ~= file then
@@ -2063,14 +2257,14 @@ function Panel.DependencyPanel()
 	f:SetWidth(460); f:SetHeight(200)
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
 	f:SetFrameStrata("DIALOG"); f:EnableMouse(true)
-	paint(f, THEME.card, THEME.edge)
+	paint(f, THEME.bg)
 	local title = newText(f, "GameFontNormalLarge", 20, -14, 420, 26)
-	title:SetText("EqVoice - unavailable"); title:SetTextColor(0.6, 0.6, 0.6)
-	local msg = newText(f, "GameFontNormal", 20, -48, 420, 66)
+	title:SetText("EqVoice is unavailable")
+	local msg = newText(f, "GameFontHighlight", 20, -48, 420, 66)
 	msg:SetText("ClassicAPI v1.21.1+ and EqVoice.dll are required. Download ClassicAPI here or install it from the Mods section in the launcher. Reinstall EqVoice if needed and restart WoW.")
-	msg:SetTextColor(0.7, 0.7, 0.7)
 	local url = CreateFrame("EditBox", "EqVoiceDependencyURL", f)
 	url:SetWidth(420); url:SetHeight(24); url:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -119)
+	paint(url, THEME.input, THEME.edge); url:SetTextInsets(10, 10, 0, 0)
 	url:SetAutoFocus(false); url:SetFontObject(GameFontNormalSmall); url:SetText(OV.CLASSICAPI_URL)
 	url:SetScript("OnEditFocusGained", function() this:HighlightText() end)
 	url:SetScript("OnEscapePressed", function() this:ClearFocus() end)
@@ -2133,7 +2327,9 @@ function Panel.Tick(now)
 	end
 	local okApp, errApp = pcall(Panel.CheckAppMissing, now)
 	if not okApp then fail(errApp) end
-	if Panel.capturing and now >= Panel.captureEnds then Panel.StopCapture("key not changed (no key was pressed)") end
+	if Panel.capturing and now >= Panel.captureEnds then
+		if table.getn(Panel.combo) > 0 then Panel.OnCaptureRelease() else Panel.StopCapture("hotkey not changed (no key was pressed)") end
+	end
 	for i = 1, table.getn(Panel.sliders) do                       -- a slider that has come to rest sends its value
 		local ok, err = pcall(Panel.sliders[i].Flush, now)
 		if not ok then fail(err) end
@@ -2195,13 +2391,13 @@ end
 local function helpText()
 	OV.Print("/vc  /eqvc  /eqvoice   open or close the voice panel")
 	OV.Print("/eqvc open     open mic: you transmit all the time (the key then mutes and unmutes)        /eqvc ptt   push to talk (hold the key)")
-	OV.Print("/eqvc mute, unmute, deafen, undeafen      /eqvc vol 0-100   how loud everyone is      /eqvc input 0-200   microphone boost")
+	OV.Print("/eqvc mute, unmute, deafen, undeafen      /eqvc vol 0-200   how loud everyone is      /eqvc input 0-200   microphone boost")
 	OV.Print("/eqvc setup   the whole first-time setup again      /eqvc calibrate   only the microphone calibration (silent, talk, shout)")
-	OV.Print("/eqvc mictest   hear your own microphone (nobody else does) until you run it again      /eqvc key   change the key")
+	OV.Print("/eqvc mictest   hear your own microphone (nobody else does) until you run it again      /eqvc key   change the hotkey (Esc: none)")
 	OV.Print("/eqvc sound mono, speakers or headphones   where voices are heard from      /eqvc overhead on or off   icons over players' heads")
 	OV.Print("/eqvc mute <name>, unmute <name>, mute target   add or take someone off your blocklist      /eqvc muted   list it      /eqvc blocklist   open it")
 	OV.Print("/eqvc gate auto, manual or off   the noise gate      /eqvc gate -50   the manual bar in dB (-80 very sensitive .. -20)")
-	OV.Print("/eqvc icons on or off   the little voice icons beside player names (click one on a unit frame to open this panel)")
+	OV.Print("/eqvc icons on or off   the little voice icons beside player names (on your own: click for this panel, right-click to mute or undeafen)")
 	OV.Print("/eqvc status   what the app says          /eqvc show or hide   the small indicator      /eqvc reset   put the windows back")
 end
 
@@ -2210,7 +2406,7 @@ local function printStatus()
 	local m = Panel.Model(now)
 	OV.Print(m.text)
 	if m.alive then
-		OV.Print(string.format("mic: %s (%s)   volume %d%%   boost %d%%   sound %s   noise gate %s%s   near %d, connected %d%s%s", m.mode == "open" and "open (key " .. m.key .. " mutes)" or ("push to talk, key " .. m.key),
+		OV.Print(string.format("mic: %s (%s)   volume %d%%   boost %d%%   sound %s   noise gate %s%s   near %d, connected %d%s%s", m.mode == "open" and (m.bound and "open (key " .. m.key .. " mutes)" or "open (no hotkey)") or ("push to talk, key " .. m.key),
 			m.mic, m.vol, m.input, m.sp, m.gate, m.gate == "manual" and string.format(" (%d dB)", m.gdb) or "", m.near, m.conn, m.mute and "   MUTED" or "", m.deaf and "   DEAFENED" or ""))
 	elseif m.hint then
 		OV.Print(m.hint)
@@ -2252,8 +2448,8 @@ function Panel.Slash(msg)
 	elseif cmd == "open" or cmd == "openmic" or cmd == "open-mic" then
 		if Panel.SetMode("open") then OV.Print("open mic: your microphone is live whenever you are not muted") end
 	elseif cmd == "ptt" or cmd == "push" then
-		local key = OV.Status.fields.key or "F9"
-		if Panel.SetMode("ptt") then OV.Print("push to talk: hold " .. string.gsub(key, "_", " ") .. " to speak") end
+		local m = Panel.Model(OV.Now())
+		if Panel.SetMode("ptt") then OV.Print(m.bound and ("push to talk: hold " .. m.key .. " to speak") or "push to talk: no key is set yet. /eqvc key sets one") end
 	elseif cmd == "mute" and w[2] then
 		local who, why = whoIs(w[2], rw[2])
 		if who then
@@ -2297,9 +2493,9 @@ function Panel.Slash(msg)
 	elseif cmd == "vol" or cmd == "volume" then
 		local v = tonumber(w[2] or "")
 		if v then
-			if Panel.SetVolume(v) then OV.Print("volume " .. string.format("%d", OV.clamp(math.floor(v + 0.5), 0, 100)) .. "%") end
+			if Panel.SetVolume(v) then OV.Print("volume " .. string.format("%d", OV.clamp(math.floor(v + 0.5), 0, 200)) .. "%") end
 		else
-			OV.Print("usage: /eqvc vol 0-100   (now " .. string.format("%d", Panel.Model(OV.Now()).vol) .. "%)")
+			OV.Print("usage: /eqvc vol 0-200   (now " .. string.format("%d", Panel.Model(OV.Now()).vol) .. "%)")
 		end
 	elseif cmd == "input" or cmd == "mic" then
 		local v = tonumber(w[2] or "")

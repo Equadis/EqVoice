@@ -37,7 +37,7 @@ def parse(argv=None):
     p.add_argument("--mute-audio", action="store_true")
     p.add_argument("--log-level", default=None)
     p.add_argument("--say-radius", type=float, default=None, metavar="YARDS",
-                   help="how far voice carries (default 40; measure your server with /ev say, tools/say_calibrate.py)")
+                   help="how far voice carries (default 40)")
     p.add_argument("--full-radius", type=float, default=None, metavar="YARDS",
                    help="a voice is at its full volume up to here (default 30)")
     p.add_argument("--netcheck", action="store_true",
@@ -88,11 +88,11 @@ def overrides(args) -> dict:
 async def amain(args) -> int:
     home = args.home or default_home()
     cfg = Config.load(home, overrides(args))
-    setup_logging(home, cfg.log_level)
+    setup_logging(cfg.log_level)
     if args.netcheck:
         from . import netcheck
         return await asyncio.get_running_loop().run_in_executor(
-            None, lambda: netcheck.run(cfg.signalling_url, cfg.join_code, args.show_ips, Path(home) / "logs" / "netcheck.txt"))
+            None, lambda: netcheck.run(cfg.signalling_url, cfg.join_code, args.show_ips))
     app = App(cfg, headless=args.headless, fake_media=args.fake_media, mute_audio=args.mute_audio,
               launch_browser=not args.no_browser)
     url = await app.start()

@@ -263,7 +263,7 @@ do
 	eq(f.rows[1].icon.tex.pt[3], "LEFT", "left"); eq(f.rows[1].icon.tex.pt[4], string.len("Alice") * 6 + 3, "plus the width of the text and a gap")
 	eq(f.rows[2].icon.state, "b", "Bob: muted by you"); eq(f.rows[2].icon.tex.path, ART .. "VoiceMuted.tga", "the microphone with a slash"); eq(f.rows[2].icon.tex.alpha, 0.7, "a little dimmer than a player who muted themselves")
 	eq(f.rows[2].icon.tex.pt[4], string.len("Bob") * 6 + 3, "and it follows the shorter name")
-	eq(f.rowInfo[2].text, "30 yd  muted", "Bob is on my mute list"); check(f.rowName[2].r > 0.8 and f.rowName[2].g < 0.55, "in red")
+	eq(f.rowInfo[2].text, "30 yd  muted", "Bob is on my mute list"); check(f.rowName[2].r > 0.8 and f.rowName[2].g < 0.65, "in red")
 	eq(f.rows[3].icon.state, "i", "Cy: known to have EqVoice, nothing more"); eq(f.rows[3].icon.tex.path, ART .. "VoiceKnown.tga", "the plain speaker")
 	eq(f.rows[3].icon.tex.alpha, 0.45, "dimmed")
 	eq(f.rows[4].icon.tex.shown, false, "an empty row has no icon")
@@ -325,14 +325,17 @@ do
 			check(apart, c[5] .. " and " .. d[5] .. " do not overlap")
 		end
 	end
-	-- every shape is rounded: nine pieces of the rounded fill, tinted (the client cannot round a backdrop)
+	-- the Bubbles skin: rounded shapes with a one-pixel edge, a gradient window with rising bubbles
 	for _, w in ipairs({ f, f.bOpen, f.bMicDev, f.sGate.frame }) do
-		check(w.rbox and table.getn(w.rbox.fill.t) == 9, (w.name or "the window") .. " is drawn in nine rounded pieces")
+		check(w.rbox and w.rbox.fill.t[1].path == ART .. "Round.tga" and w.rbox.ringed and w.rbox.fill.w == w.w - 2, (w.name or "the window") .. " is a rounded box with an edge")
 	end
-	eq(f.bOpen.rbox.fill.t[1].path, ART .. "RoundFill.tga", "cut from the one rounded picture")
-	eq(f.bOpen.rbox.fill.t[1].tc[2], 0.5, "the top left corner piece is the picture's top left quarter")
-	check(f.bOpen.rbox.fill.t[1].w <= 8 and f.bOpen.rbox.fill.t[1].w >= 3, "the corner is a few pixels")
-	eq(f.bOpen.fs.shadow[1], 0, "button text has no shadow (dark letters on gold came out smeared)")
+	local top, low = f.rbox.fill.t[5].grad, f.rbox.fill.t[7].grad
+	check(top[6] > 0.5 and low[3] < 0.25, "the window goes from the launcher's blue at the top to its dark blue at the bottom")
+	eq(f.bMicDev.rbox.fill.t[1].w, f.bMicDev.h / 2 - 1, "a button is a pill: its corners are half its height")
+	local rising = 0
+	for i = 1, table.getn(f.textures) do if f.textures[i].path == ART .. "Bubble.tga" then rising = rising + 1 end end
+	check(rising >= 5, "bubbles rise in it (" .. rising .. ")")
+	eq(f.bOpen.fs.shadow[1], 0, "button text has no shadow")
 	for i = 1, table.getn(f.fontStrings) do
 		local fs = f.fontStrings[i]
 		local l, tp, r, b = rect(fs)
@@ -440,25 +443,18 @@ do
 	eq(P.error, nil, "no drawing error")
 end
 
--- ===================================================================== save the logs from the panel
-sec("voice ui: the Export Logs button asks the app for the zip and the game says where it is")
+-- ===================================================================== nothing is logged
+sec("voice ui: no log export in the panel, and what earlier versions logged into the saved settings is cleared")
 do
 	local OV = login()
-	local P = OV.Panel
 	put(OV, 1)
 	Stub.Click(EqVoiceIndicator, "LeftButton")
-	local f = EqVoicePanel
-	eq(f.bReport.text, "Export Logs", "there is a button for it")
-	eq(f.bReport.enabled, true, "it works while the app runs")
-	Stub.Click(f.bReport); Stub.Advance(0.25)
-	eq(lastSent(OV), "report 1", "it asks the app to make the zip")
-	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok boost=normal gate=auto gdb=-48 rpt=EqVoice-logs-20261108-101010.zip" })
-	check(string.find(f.hint.text, "EqVoice-logs-20261108-101010.zip", 1, true), "the panel names the file the app saved: " .. f.hint.text)
-	put(OV, 3, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok boost=normal gate=auto gdb=-48" })
-	check(not string.find(f.hint.text, "EqVoice-logs", 1, true), "and stops saying so when the app stops (about twenty-five seconds)")
-	Stub.Advance(10)
-	eq(f.bReport.enabled, false, "no app: the button is off")
-	eq(P.error, nil, "no drawing error")
+	check(EqVoicePanel.bReport == nil and getglobal("EqVoicePanelReport") == nil, "no Export Logs button")
+	EqVoiceDB.log, EqVoiceDB.lastStats, EqVoiceDB.saycal, EqVoiceDB.debug = { "a line" }, { n = 1 }, { samples = {} }, true
+	EqVoiceDB.radius = 321
+	OV.InitDB()
+	check(EqVoiceDB.log == nil and EqVoiceDB.lastStats == nil and EqVoiceDB.saycal == nil and EqVoiceDB.debug == nil, "the old logs are gone")
+	eq(EqVoiceDB.radius, 321, "the settings are not")
 end
 
 -- ===================================================================== 0.4: direction, overhead icons, deafens, the test, names
@@ -611,31 +607,96 @@ do
 	Stub.Advance(0.25)
 	local c = EqVoiceKeyCapture
 	check(c ~= nil and c.shown, "the key listener is up"); eq(c.keyboard, true, "it takes the keyboard"); eq(c.mouse, true, "and the mouse")
-	eq(P.capturing, true, "capturing"); check(string.find(f.bKey.text, "Press a key", 1, true), "the button says so: " .. f.bKey.text)
-	check(chatHas("Press the key"), "and so does the chat")
-	_G.arg1 = "ESCAPE"; c.scripts.OnKeyDown()
-	eq(c.shown, false, "Escape stops listening"); eq(P.capturing, false, "capturing is over"); check(chatHas("key not changed"), "and says nothing changed")
-	eq(lastSent(OV), nil, "and nothing was sent")
-	Stub.Click(f.bKey)
-	_G.arg1 = "F10"; c.scripts.OnKeyDown()
+	eq(P.capturing, true, "capturing"); check(string.find(f.bKey.text, "Press the keys", 1, true), "the button says so: " .. f.bKey.text)
+	check(chatHas("up to three together"), "and so does the chat"); eq(lastSent(OV), "keywait 1", "the hotkey in force is put to sleep meanwhile")
+	local function down(k) _G.arg1 = k; c.scripts.OnKeyDown() end
+	local function up(k) _G.arg1 = k; c.scripts.OnKeyUp() end
+	local function frame() _G.arg1 = 0.02; c.scripts.OnUpdate() end
+	local function keySent()                                                    -- the newest "key" command
+		local s, last = sent(OV), nil
+		for i = 1, table.getn(s) do if s[i].cmd == "key" then last = s[i].arg end end
+		return last
+	end
+	-- one key: bound when it is let go
+	down("F10"); down("F10")
+	eq(keySent(), nil, "still held (and repeating): nothing is bound yet"); eq(c.shown, true, "")
+	up("F10")
 	eq(lastSent(OV), "key F10", "the game's name for the key goes to the app as it is"); eq(c.shown, false, "and the listener is gone")
+	-- several, held together
 	Stub.Click(f.bKey)
-	_G.arg1 = "Button4"; c.scripts.OnMouseDown()
-	eq(lastSent(OV), "key Button4", "a mouse button goes the same way")
+	down("SHIFT"); down("CTRL"); Stub.Advance(0.25)
+	eq(f.bKey.text, "Ctrl + Shift ...", "the button shows what is held so far")
+	down("M"); up("M")
+	eq(keySent(), "CTRL SHIFT M", "Ctrl + Shift + M, whichever was pressed first"); eq(P.capturing, false, "letting one go is enough")
+	up("CTRL"); up("SHIFT")
+	eq(keySent(), "CTRL SHIFT M", "and the other two change nothing"); check(chatHas("hotkey: Ctrl + Shift + M"), "the chat says what it is")
 	Stub.Click(f.bKey)
-	_G.arg1 = "LeftButton"; c.scripts.OnMouseDown()
-	eq(lastSent(OV), "key Button4", "a left click cancels instead (nothing new sent)"); eq(P.capturing, false, "")
+	down("LCTRL"); down("F9"); up("F9")
+	eq(keySent(), "CTRL F9", "a client that says which Ctrl it was: either side counts")
+	Stub.Click(f.bKey)
+	down("LSHIFT"); up("LSHIFT")
+	eq(keySent(), "LSHIFT", "a modifier on its own is a key like any other")
+	-- a client that keeps the modifiers to itself: they are read from its own state
+	Stub.Click(f.bKey)
+	Stub.ctrl = true; frame(); Stub.alt = true; frame(); down("K"); frame(); up("K")
+	eq(keySent(), "CTRL ALT K", "modifiers without a key event of their own")
+	Stub.ctrl, Stub.alt = false, false
+	Stub.Click(f.bKey)
+	Stub.shift = true; frame(); Stub.shift = false; frame()
+	eq(keySent(), "SHIFT", "and one alone, let go")
+	Stub.alt = true
+	Stub.Click(f.bKey)
+	frame(); down("J"); up("J")
+	eq(keySent(), "J", "an Alt that was down before the question (Alt-Tab leaves it so) is not part of the answer")
+	Stub.alt = false
+	-- at most three
+	Stub.Click(f.bKey)
+	down("CTRL"); down("ALT"); down("SHIFT"); down("X"); up("X")
+	eq(keySent(), "CTRL ALT SHIFT", "a fourth key is not taken")
+	-- mouse buttons, alone and with a modifier
+	Stub.Click(f.bKey)
+	_G.arg1 = "Button4"; c.scripts.OnMouseDown(); c.scripts.OnMouseUp()
+	eq(keySent(), "Button4", "a mouse button goes the same way")
+	Stub.Click(f.bKey)
+	down("SHIFT"); _G.arg1 = "Button5"; c.scripts.OnMouseDown(); c.scripts.OnMouseUp()
+	eq(keySent(), "SHIFT Button5", "")
+	-- a click cancels
+	Stub.Click(f.bKey)
+	_G.arg1 = "LeftButton"; c.scripts.OnMouseDown(); c.scripts.OnMouseUp()
+	eq(keySent(), "SHIFT Button5", "a left click cancels (nothing new sent)"); eq(P.capturing, false, ""); check(chatHas("hotkey not changed"), "and says so")
+	eq(lastSent(OV), "keywait 0", "the hotkey in force works again")
 	Stub.Click(f.bKey)
 	_G.arg1 = "RightButton"; c.scripts.OnMouseDown()
 	eq(P.capturing, false, "so does a right click")
 	Stub.Click(f.bKey)
 	Stub.Click(f.bKey)
-	eq(P.capturing, false, "clicking the button again cancels")
-	put(OV, 2)
+	eq(P.capturing, false, "clicking the button again cancels"); eq(keySent(), "SHIFT Button5", "")
+	-- Escape: no hotkey at all
+	Stub.Click(f.bKey)
+	down("ESCAPE")
+	eq(lastSent(OV), "key none", "Escape takes the hotkey away"); eq(c.shown, false, "and stops listening"); eq(OV.db.settings.key, "none", "remembered like any other choice")
+	up("ESCAPE"); eq(lastSent(OV), "key none", "")
+	put(OV, 2, { fields = (string.gsub(DEFAULT, "key=F9", "key=none")) })
+	eq(f.bKey.text, "Keybind: not set", "the panel says there is none")
+	put(OV, 3, { fields = (string.gsub(DEFAULT, "key=F9", "key=Ctrl_+_F9")) })
+	eq(f.bKey.text, "Keybind: Ctrl + F9", "a combination")
+	put(OV, 4, { fields = (string.gsub(DEFAULT, "key=F9", "key=Ctrl_+_Shift_+_Mouse_4_(back)")) })
+	eq(f.bKey.text, "Ctrl + Shift + Mouse 4", "a long one has the button to itself")
+	-- the game's own binding on the same keys
+	Stub.bindings = { M = "TOGGLEWORLDMAP", ["CTRL-F9"] = "SHAPESHIFTBUTTON9" }; _G.BINDING_NAME_TOGGLEWORLDMAP = "Toggle World Map"
+	Stub.Click(f.bKey); down("CTRL"); down("SHIFT"); down("M"); up("M")
+	check(chatHas("The game uses M too (Toggle World Map)"), "what the game does on those keys is said")
+	Stub.chat = {}
+	Stub.Click(f.bKey); down("CTRL"); down("F9"); up("F9")
+	check(chatHas("SHAPESHIFTBUTTON9"), "a binding on the very combination counts first")
+	Stub.chat = {}
+	Stub.Click(f.bKey); down("F10"); up("F10")
+	check(not chatHas("The game uses"), "and a free key gets no such line")
+	put(OV, 5)
 	Stub.Click(f.bKey)
 	Stub.Advance(11)
-	eq(P.capturing, false, "and ten seconds of nothing gives up"); eq(c.shown, false, "")
-	put(OV, 3)
+	eq(P.capturing, false, "ten seconds of nothing gives up"); eq(c.shown, false, ""); eq(keySent(), "F10", "")
+	put(OV, 6)
 	Stub.Click(f.bKey)
 	_G.arg1 = "UNKNOWN"; c.scripts.OnKeyDown()
 	eq(P.capturing, true, "a key the client cannot name is ignored: still waiting")
@@ -825,6 +886,39 @@ do
 
 end
 
+sec("voice ui: a right-click on your own icon mutes, on the headphones it undeafens")
+do
+	local OV = login()
+	local seq = 0
+	local function app(mute, deaf, tx) seq = seq + 1; OV.Panel.pending = {}; put(OV, seq, { fields = string.gsub(string.gsub(string.gsub(DEFAULT, "mute=0", "mute=" .. mute), "deaf=0", "deaf=" .. deaf), "tx=1", "tx=" .. tx), peers = { "Alice 5.0 1 0 direct m 0" } }) end
+	local pf = CreateFrame("Frame", "PlayerFrame", UIParent)
+	local name = pf:CreateFontString("PlayerName", "OVERLAY", "GameFontNormalSmall")
+	name:SetText("Me")
+	app(0, 0, 1)
+	local ic = OV.Icons.surf[2].icon
+	eq(ic.state, "o", "your own icon, microphone open")
+	Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "mute 1", "right-click: muted"); check(EqVoicePanel == nil or not EqVoicePanel.shown, "and the panel stays closed")
+	app(1, 0, 0); eq(ic.state, "m", "the muted microphone")
+	Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "mute 0", "right-click on it: unmuted")
+	-- deafened with the microphone shut: the headphones, then the microphone
+	app(1, 1, 0); eq(ic.state, "D", "the pair")
+	ic.btn.layout = { 100, 0, 133 }
+	Stub.cursorX = 105; Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "deafen 0", "right-click on the headphones: undeafened")
+	app(1, 1, 0)
+	Stub.cursorX = 125; Stub.Click(ic.btn, "RightButton"); eq(lastSent(OV), "mute 0", "right-click on the microphone beside them: only the microphone")
+	Stub.cursorX = nil
+	app(0, 0, 1)
+	Stub.Click(ic.btn); check(EqVoicePanel.shown, "a left click still opens the panel")
+	-- the standalone button, which shows one picture at a time
+	Stub.Click(EqVoiceIndicator, "RightButton"); eq(lastSent(OV), "mute 1", "the standalone button: the microphone")
+	app(1, 1, 0); Stub.Click(EqVoiceIndicator, "RightButton"); eq(lastSent(OV), "deafen 0", "and the headphones while it shows them")
+	-- somebody else's icon: nothing of yours changes
+	name:SetText("Alice"); app(0, 0, 1)
+	local before = table.getn(sent(OV))
+	Stub.Click(ic.btn, "RightButton"); eq(table.getn(sent(OV)), before, "a right-click on another player's icon sends nothing")
+	Stub.Click(ic.btn); check(EqVoicePlayer.shown, "a left click still opens their settings")
+end
+
 sec("voice ui: the microphone setup overlay")
 do
 	local OV = login()
@@ -834,8 +928,7 @@ do
 	Stub.Click(EqVoiceIndicator, "LeftButton")
 	local f = EqVoicePanel
 	check(EqVoiceSetup == nil, "no overlay until the setup runs")
-	eq(f.hint.text, "", "no tip line: no small grey text on the main page")
-	eq(f.nearHint.text, "", "and no \"click a name\"")
+	eq(f.nearHint.text, "", "no \"click a name\"")
 	-- the button starts it, and the first step is on screen at once (before the app has answered)
 	Stub.Click(f.bSetup)
 	eq(lastSent(OV), "calibrate 1", "the button asks the app to start")
@@ -864,7 +957,6 @@ do
 	eq(o.shown, false, "and the overlay is gone at once")
 	put(OV, 7, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok boost=normal gate=manual gdb=-58 ing=85 cal=idle calt=0 calq=- cald=1" })
 	eq(o.shown, false, "it stays gone")
-	check(not string.find(f.hint.text, "Tip:", 1, true), "and the nudge is gone for a player who has done it")
 
 	-- started from the desktop window: the overlay shows in the game too, and a run where nobody talked says so
 	put(OV, 8, { fields = BASE .. " cal=quiet calt=4 calq=- cald=0" })
@@ -972,7 +1064,7 @@ do
 	eq(f.sVol.frame, nil, "there is no slider"); check(f.sVol.down ~= nil and f.sVol.up ~= nil, "but a minus and a plus instead")
 	eq(f.sVol.down.text, "-", ""); eq(f.sVol.up.text, "+", "")
 	Stub.Click(f.sVol.down); Stub.Advance(0.5)
-	eq(lastSent(OV), "volume 90", "minus lowers the volume a tenth of its range: 100 -> 90"); eq(f.volText.text, "90%", "and the number shows it")
+	eq(lastSent(OV), "volume 80", "minus lowers the volume a tenth of its range: 100 -> 80"); eq(f.volText.text, "80%", "and the number shows it")
 	Stub.Click(f.sIn.up); Stub.Advance(0.5)
 	eq(lastSent(OV), "input 120", "plus raises the microphone boost by a tenth of 200: 100 -> 120")
 	check(P.error ~= nil and string.find(P.error, "Slider", 1, true), "the failure was noted so that it can be found: " .. tostring(P.error))
@@ -1021,10 +1113,6 @@ do
 	-- your own icon, in the order of what matters
 	local function mine(fields) app(fields); return I.Resolve("Me", Stub.now) end
 	eq(mine(BASE), "o", "ready and quiet")
-	eq(mine(BASE .. " vl=3 wh=1"), "w", "whisper key: even a loud microphone uses VoiceOpen")
-	eq(mine(BASE .. " vl=0 wh=1"), "o", "holding the whisper key silently is idle")
-	eq(mine(BASE .. " vl=3 wh=1 deaf=1"), "n", "deafened whisper uses the quiet voice secondary icon")
-	eq(mine(BASE .. " vl=3 wh=1 mute=1"), "m", "muted wins over the whisper icon")
 	eq(mine(BASE .. " vl=1"), "w", "you are speaking quietly"); eq(mine(BASE .. " vl=2"), "s", "you are speaking"); eq(mine(BASE .. " vl=3"), "l", "you are yelling")
 	eq(mine(BASE .. " vl=1 mute=1"), "m", "muted wins over speaking"); eq(mine(BASE .. " vl=1 mute=1 deaf=1"), "D", "deafened and muted: both icons"); eq(mine(BASE .. " vl=1 mute=0 deaf=1"), "n", "deafened, microphone open and speaking quietly"); eq(mine(BASE .. " vl=2 mute=0 deaf=1"), "q", "speaking: the deaf icon and the two bubbles"); eq(mine(BASE .. " vl=0 mute=0 deaf=1"), "p", "quiet: the deaf icon and the quiet one"); eq(mine(BASE .. " vl=3 mute=0 deaf=1"), "r", "yelling")
 	eq(mine("level=ok mode=ptt mute=0 deaf=0 tx=0 talk=0 vol=100 near=0 conn=0 key=F9 game=1 hub=1 mic=ok"), "m", "push to talk with the key up: closed")
@@ -1131,14 +1219,22 @@ do
 	eq(f.pages[5].keytext.text, "Push-to-talk key: F9", "with push to talk it is the push-to-talk key")
 	Stub.Click(f.pages[5].open); eq(lastSent(OV), "mode open", "open microphone")
 	Stub.Click(f.pages[5].key); Stub.Advance(0.25)
-	check(P.capturing, "the key button listens for the next key"); check(string.find(f.pages[5].keytext.text, "Press the key", 1, true), f.pages[5].keytext.text)
-	_G.arg1 = "F10"; EqVoiceKeyCapture.scripts.OnKeyDown()
-	eq(lastSent(OV), "key F10", "any key can be bound, not only F9")
+	check(P.capturing, "the key button listens for the next keys"); check(string.find(f.pages[5].keytext.text, "up to three together", 1, true), f.pages[5].keytext.text)
+	eq(f.pages[5].key.text, "Esc: no hotkey", "and says how to have none")
+	_G.arg1 = "CTRL"; EqVoiceKeyCapture.scripts.OnKeyDown(); Stub.Advance(0.25)
+	check(string.find(f.pages[5].keytext.text, "Ctrl ...", 1, true), "what is held so far: " .. f.pages[5].keytext.text)
+	_G.arg1 = "F9"; EqVoiceKeyCapture.scripts.OnKeyDown(); EqVoiceKeyCapture.scripts.OnKeyUp()
+	eq(lastSent(OV), "key CTRL F9", "any keys can be bound, not only F9")
+	app((string.gsub(BASE, "key=F9", "key=none")))
+	eq(f.pages[5].keytext.text, "Toggle mute key: not set", "no hotkey is said in words")
+	app((string.gsub(BASE, "key=F9", "key=Ctrl_+_Shift_+_M")))
+	eq(f.pages[5].keytext.text, "Toggle mute key: Ctrl + Shift + M", "and a combination is written out")
 	-- calibrate
 	Stub.Click(f.bNext)
 	eq(f.title.text, "Calibrate", ""); app()
 	Stub.Drag(f.pages[6].sIn.frame, 150); Stub.Advance(0.5); eq(lastSent(OV), "input 150", "the microphone's volume")
 	Stub.Drag(f.pages[6].sOut.frame, 60); Stub.Advance(0.5); eq(lastSent(OV), "volume 60", "everyone else's")
+	Stub.Drag(f.pages[6].sOut.frame, 200); Stub.Advance(0.5); eq(lastSent(OV), "volume 200", "which goes to 200% like your own"); eq(f.pages[6].outText.text, "200%", "")
 	Stub.Click(f.pages[6].setup); eq(lastSent(OV), "calibrate 1", "the calibration is one click away")
 	Stub.Click(EqVoiceSetup and EqVoiceSetup.bCancel or f.bNext)
 	-- the check
@@ -1148,13 +1244,13 @@ do
 	app()
 	local rowsC = f.pages[7].rows
 	eq(rowsC[1].text.text, "Microphone detected", ""); eq(rowsC[2].text.text, "Output detected", ""); eq(rowsC[3].text.text, "EqVoice connected", "")
-	eq(rowsC[1].tex.path, "Interface\\Buttons\\UI-CheckBox-Check", "a tick"); eq(rowsC[1].tex.r, 1, "in full colour")
+	eq(rowsC[1].tex.path, ART .. "IconCheck.tga", "a tick"); check(rowsC[1].tex.g > 0.8, "in green")
 	eq(f.pages[7].summary.text, "Setup complete.", "everything is ready")
 	app((string.gsub(BASE, "hub=1", "hub=0")))
 	check(rowsC[3].tex.r < 0.6, "a check that is not yet true is grey, not a cross")
 	check(string.find(f.pages[7].summary.text, "keeps trying", 1, true), "and says EqVoice keeps trying")
 	for i = 1, 11 do app((string.gsub(BASE, "hub=1", "hub=0"))) end
-	eq(rowsC[3].tex.path, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", "after ten seconds it is a cross")
+	eq(rowsC[3].tex.path, ART .. "IconClose.tga", "after ten seconds it is a cross")
 	Stub.Click(f.bNext)
 	eq(f.shown, false, "Finish closes it"); eq(OV.db.ui.setupDone, true, "and it does not come back")
 	Stub.Advance(30); app()
@@ -1235,6 +1331,16 @@ do
 	local any = false
 	for k, v in pairs(got) do if k ~= "watch" then any = true end end
 	eq(any, false, "an app that already has them all gets nothing")
+	-- a combination, and no hotkey at all, are recognised in the app's own spelling
+	for _, k in ipairs({ { "CTRL SHIFT M", "Ctrl_+_Shift_+_M" }, { "CTRL Button4", "Ctrl_+_Mouse_4_(back)" }, { "none", "none" } }) do
+		OV.db.settings.key = k[1]
+		Stub.Advance(8)
+		got = {}
+		seq = seq + 1
+		put(OV, seq, { fields = (string.gsub(fields2, "Mouse_4", k[2])), devices = DEV })
+		Stub.Advance(4)
+		eq(got.key, nil, k[1] .. " is " .. k[2] .. ": not sent again")
+	end
 end
 
 sec("voice ui: the panel picks the microphone and the speakers")
@@ -1419,38 +1525,21 @@ do
 	_G.UnitPosition = was
 end
 
-sec("voice ui: the whisper key and noise suppression")
+sec("voice ui: noise suppression")
 do
 	local OV = login()
 	local P = OV.Panel
-	put(OV, 1, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=none wh=0 dn=1" })
+	put(OV, 1, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok dn=1" })
 	Stub.Click(EqVoiceIndicator, "LeftButton")
 	local f = EqVoicePanel
 	Stub.Advance(0.5)
-	eq(f.bWhisper.text, "Whisper: none", "no whisper key to begin with"); eq(f.bWhisper.highlight, false, "")
-	eq(f.bDenoise.text, "Noise Suppression: On", "noise suppression is on"); eq(f.bDenoise.highlight, true, "and lit")
-	check(f.bTestMic.pt[5] == f.bDenoise.pt[5] and f.bDenoise.pt[5] == f.bWhisper.pt[5], "the three share a row")
-	check(f.bTestMic.pt[4] < f.bDenoise.pt[4] and f.bDenoise.pt[4] < f.bWhisper.pt[4], "Test Microphone, Noise Suppression, Whisper from the left")
+	eq(f.bWhisper, nil, "there is no whisper key")
+	eq(f.bDenoise.text, "Noise suppression", "noise suppression is a switch"); eq(f.bDenoise.on, true, "and it is on")
+	check(f.bTestMic.pt[5] == f.bDenoise.pt[5] and f.bTestMic.pt[4] < f.bDenoise.pt[4], "Test Microphone and Noise Suppression share a row")
 	Stub.Click(f.bDenoise); eq(lastSent(OV), "denoise 0", "the switch turns it off")
-	Stub.Advance(0.25); eq(f.bDenoise.text, "Noise Suppression: Off", "and says so at once")
-	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=none wh=0 dn=0" })
+	Stub.Advance(0.25); eq(f.bDenoise.on, false, "and it slides over at once")
+	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok dn=0" })
 	Stub.Click(f.bDenoise); eq(lastSent(OV), "denoise 1", "and back on")
-	-- choosing the whisper key
-	_G.arg1 = nil
-	Stub.Click(f.bWhisper); Stub.Advance(0.25)
-	local c = EqVoiceKeyCapture
-	check(c ~= nil and c.shown, "the key listener is up"); check(string.find(f.bWhisper.text, "Press a key", 1, true), "the whisper button asks for a key")
-	check(not string.find(f.bKey.text, "Press a key", 1, true), "and the push-to-talk button does not")
-	_G.arg1 = "LSHIFT"; c.scripts.OnKeyDown()
-	eq(lastSent(OV), "wkey LSHIFT", "the whisper key goes to the app, not the push-to-talk one")
-	put(OV, 3, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=Left_Shift wh=0 dn=1" }); Stub.Advance(0.5)
-	eq(f.bWhisper.text, "Whisper: Left Shift", "the app's name for the key is shown")
-	put(OV, 4, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok wk=Left_Shift wh=1 dn=1" }); Stub.Advance(0.5)
-	eq(f.bWhisper.highlight, true, "the button is lit while the key is held")
-	-- Backspace takes it away
-	Stub.Click(f.bWhisper); _G.arg1 = "BACKSPACE"; c.scripts.OnKeyDown()
-	eq(lastSent(OV), "wkey none", "Backspace removes the whisper key")
-	Stub.Click(f.bWhisper); Stub.Click(f.bWhisper); eq(P.capturing, false, "a second click cancels")
 	eq(P.error, nil, "no drawing error")
 end
 
@@ -1487,7 +1576,7 @@ do
 	check(f ~= nil and f.shown, "the player window is up")
 	check(f.bMute.icon.path ~= nil and string.find(f.bMute.icon.path, "VoiceMuted.tga", 1, true), "Mute carries the white muted icon, not a bare slash")
 	check(f.bBlock.icon.path ~= nil and string.find(f.bBlock.icon.path, "IconClose.tga", 1, true), "Block carries a cross")
-	check(f.bBlock.icon.r > 0.9 and f.bBlock.icon.g < 0.6 and f.bBlock.icon.b < 0.6, "a red one")
+	check(f.bBlock.icon.r == 1 and f.bBlock.icon.g == 1, "a white one, like its letters")
 	local c = f.bBlock.bgc
 	check(c[1] > 0.3 and c[2] < 0.2 and c[3] < 0.2, "on a red button (not just when it is on)")
 	-- the volume follows the hand: values go out while the mouse is still down
@@ -1586,7 +1675,7 @@ do
 	Stub.Advance(5)
 	local dlg = OV.Panel.dialog
 	check(dlg ~= nil and dlg.shown, "after 5 seconds the game says so")
-	check(string.find(dlg.text.text, "EqVoice is not running", 1, true) and string.find(dlg.text.text, "Start menu", 1, true), "and says what to do")
+	check(string.find(dlg.text.text, "EqVoice is not running", 1, true) and string.find(dlg.text.text, "Restart WoW", 1, true) and string.find(dlg.text.text, "antivirus", 1, true), "and says what to do")
 	eq(dlg.btn[1].text, "Okay", "with an Okay button"); eq(dlg.cbText.text, "Don't show again this session", "and a box that says how long it lasts")
 	Stub.Click(dlg.btn[1]); eq(dlg.shown, false, "Okay closes it")
 	Stub.Advance(30)
@@ -1630,7 +1719,7 @@ do
 	local f = EqVoicePlayer
 	eq(f.note, nil, "the player window has no line of small grey text under the buttons")
 	local c = f.bBlock.bgc
-	check(c[1] <= 0.36 and c[2] < 0.12, "Block is a darker red while nobody is blocked")
+	check(c[1] < 0.7 and c[2] < 0.13, "Block is the deep red while nobody is blocked")
 	local dark = c[1]
 	Stub.Click(f.bBlock); put(OV, 2, { peers = { "Alice 12.5 1 0 direct s 0" }, muted = { "alice" } })
 	check(f.bBlock.bgc[1] > dark + 0.15, "and brighter while they are blocked")
@@ -1638,7 +1727,7 @@ do
 	Stub.Click(EqVoiceIndicator, "LeftButton")
 	local m = EqVoicePanel
 	Stub.Advance(1)
-	eq(m.hint.text, "", "no tip"); eq(m.nearHint.text, "", "no \"click a name\""); eq(m.gateNote.text, "", "no note under the sensitivity bar")
+	eq(m.nearHint.text, "", "no \"click a name\""); eq(m.gateNote.text, "", "no note under the sensitivity bar")
 	-- the setup pages
 	local W = OV.Wizard
 	W.Show(1)

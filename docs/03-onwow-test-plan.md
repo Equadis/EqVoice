@@ -109,14 +109,14 @@ runs crash-loop their clients and close each other's voice windows). If a run is
 
 Ctrl+C stops everything and prints the final checklist (also saved to `D:\Octowow\.eco-work\realtest\run-*\report.txt`).
 `python tools\realtest.py report` prints it again later. Logs: `...\realtest\run-*\hub.log` and
-`...\realtest\home-<Character>\logs\eqvoice.log`.
+`client-<Character>.out` beside it (what the client printed: EqVoice itself writes no log file).
 
 ### What narrates what
 
 | Component | Where | Boundary lines (`TRACE ...`) |
 |---|---|---|
 | Hub | `hub.log` (Wrangler's output; `--trace` for the Python hub) | `registered`, `roster_sent`, `roster_update`, `proximity` (every report received), `link_up`, `link_down why=...`, `signal`, `left`, `error` |
-| Desktop | `eqvoice.log`, the console, the client window's log view | `start`, `identity`, `hub_state`, `hub_registered`, `roster_received`, `roster_update`, `inbound_written`, `inbound_acked`, `outbound_read`, `distance`, `proximity_sent`, `hub_link`, `peer A -> B`, `webrtc`, `webrtc_signal`, `webrtc_closed`, `media_engine`, `mic` (label, `fake=`), `audio_devices`, `media_warning`, `speaker_test`, `audio_mic`, `audio_gain`, `audio_tx`, `audio_rx`, `pipeline` (every 5 s) |
+| Desktop | the console (`client-<Character>.out` in a `realtest` run), the client window's log view | `start`, `identity`, `hub_state`, `hub_registered`, `roster_received`, `roster_update`, `inbound_written`, `inbound_acked`, `outbound_read`, `distance`, `proximity_sent`, `hub_link`, `peer A -> B`, `webrtc`, `webrtc_signal`, `webrtc_closed`, `media_engine`, `mic` (label, `fake=`), `audio_devices`, `media_warning`, `speaker_test`, `audio_mic`, `audio_gain`, `audio_tx`, `audio_rx`, `pipeline` (every 5 s) |
 | Addon | game chat (green), and the bridge file, so the desktop logs it as `TRACE addon ...` | `identity`, `inbound: read <file> seq N ... roster is now N name(s)`, `inbound: no roster file yet`, `lookup X: FOUND by exact name, N yd`, `lookup X: not available (reason)`, `scan: ...`, `outbound: frame #N written (...) results`, `logout` |
 
 `/ev trace off` silences the chat copy (the file copy continues). Hub trace lines show character names: leave `TRACE`
@@ -171,5 +171,5 @@ panel say.
 ### Reporting template
 
 Paste `report.txt` from the run directory, and for the first step that did not pass, the 20 log lines around it from
-`eqvoice.log` (the desktop and the addon's `TRACE addon` lines) and from `hub.log`. Plus, from game:
+`client-<Character>.out` (the desktop and the addon's `TRACE addon` lines) and from `hub.log`. Plus, from game:
 `/ev status` and `/ev diag api`.

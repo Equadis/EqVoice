@@ -1,10 +1,8 @@
-"""Logging: a rotating file plus an in-memory ring the UI and diagnostics can read."""
+"""Logging that stays in memory: a short ring the developer page shows, and the console of a run that has one. Nothing is written to disk."""
 from __future__ import annotations
 
 import logging
-import logging.handlers
 from collections import deque
-from pathlib import Path
 
 
 class RingHandler(logging.Handler):
@@ -30,27 +28,22 @@ class RingHandler(logging.Handler):
 RING = RingHandler()
 
 
-def setup_logging(home: Path, level: str = "INFO", console: bool = True) -> RingHandler:
+def setup_logging(level: str = "INFO", console: bool = True) -> RingHandler:
     root = logging.getLogger("eqvoice")
     root.setLevel(getattr(logging, str(level).upper(), logging.INFO))
     for h in list(root.handlers):
         root.removeHandler(h)
     root.propagate = False
-    logdir = Path(home) / "logs"
-    logdir.mkdir(parents=True, exist_ok=True)
-    fh = logging.handlers.RotatingFileHandler(logdir / "eqvoice.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
-    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s %(name)s: %(message)s"))
-    root.addHandler(fh)
     root.addHandler(RING)
     if console:
         ch = logging.StreamHandler()
-        ch.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s %(message)s", "%H:%M:%S"))
+        ch.setFormatter(logging.Formatter("%(asctime)s %(levelname)-5s %(name)s: %(message)s"))
         root.addHandler(ch)
     return RING
 
 
-def ensure_logging(home: Path, level: str = "INFO") -> RingHandler:
-    """Set logging up quietly (file + ring, no console) unless the program already did."""
+def ensure_logging(level: str = "INFO") -> RingHandler:
+    """Set logging up quietly (the ring, no console) unless the program already did."""
     if not logging.getLogger("eqvoice").handlers:
-        setup_logging(home, level, console=False)
+        setup_logging(level, console=False)
     return RING

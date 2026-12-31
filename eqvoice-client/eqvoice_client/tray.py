@@ -5,7 +5,7 @@ What it does, and nothing more:
 * shows the program's icon (the tentacle round a microphone) with the status as its tooltip;
 * a double-click calls ``on_open`` (the public build shows the status in a balloon; a developer build opens its window);
 * the right-click menu is built each time it opens: a header (which build this is), the status in words, whatever ``items`` the caller gives
-  (restart, the log folder, a support report), an "Open EqVoice" line only when the caller wants one, and "Exit EqVoice".
+  (restart), an "Open EqVoice" line only when the caller wants one, and "Exit EqVoice".
   There is no settings item here, on purpose: settings are in the game.
 
 It lives on a thread of its own, because a tray icon needs a window and a message loop and neither belongs on the asyncio thread. The two

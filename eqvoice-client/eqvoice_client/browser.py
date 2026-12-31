@@ -12,10 +12,23 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
+from . import procs
+
 log = logging.getLogger("eqvoice.browser")
+
+# What a browser downloads and stores for browsing the web is of no use to one local page: no component downloads (language models, coupon and block
+# lists), no sync, no extensions, no crash dumps, no disk cache. (The page and its microphone need none of it.)
+LEAN = ("--disable-component-update", "--disable-background-networking", "--disable-sync", "--disable-extensions", "--disable-breakpad",
+        "--disable-gpu-shader-disk-cache", "--disk-cache-size=1", "--media-cache-size=1")
+# Folders of the profile that the browser makes again by itself. Everything else stays, above all Preferences: it holds the salt the microphone's and
+# the speakers' ids are made with, and without it the player's choice of device would no longer be found.
+CACHES = ("BrowserMetrics", "Crashpad", "EdgeLanguageDetectionModel", "GPUPersistentCache", "GraphiteDawnCache", "GrShaderCache", "ShaderCache",
+          "component_crx_cache", "extensions_crx_cache", "Default/Cache", "Default/Code Cache", "Default/DawnGraphiteCache", "Default/DawnWebGPUCache",
+          "Default/EdgeCoupons", "Default/GPUCache", "Default/Service Worker")
 
 
 def candidates() -> list:
@@ -59,7 +72,7 @@ def build_args(exe: Path, url: str, profile: Path, headless: bool = False, fake_
             # (a first launch, or a second copy of EqVoice) would otherwise wait for someone to find and click Edge's "Allow" bubble, with
             # the window saying only "starting the microphone": the single biggest wait a new player met. This answers the prompt with
             # "allow" and uses the default microphone; the microphone is still chosen in the window.
-            "--use-fake-ui-for-media-stream"]
+            "--use-fake-ui-for-media-stream", *LEAN]
     if fake_media:
         args += ["--use-fake-device-for-media-stream"]
         wav = os.environ.get("EQVOICE_FAKE_AUDIO_FILE")          # tests: the fake microphone plays this recording (looped) instead of beeping
@@ -75,18 +88,8 @@ def build_args(exe: Path, url: str, profile: Path, headless: bool = False, fake_
 
 def profile_pids(profile: Path) -> list:
     """Process ids of every Edge/Chrome started with a command line that mentions ``profile`` (a folder or part of one)."""
-    if sys.platform != "win32":
-        return []
-    needle = str(Path(profile)).replace("'", "''")
-    script = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
-              "Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf('" + needle + "', [StringComparison]::OrdinalIgnoreCase) -ge 0 } | "
-              "ForEach-Object { $_.ProcessId }")
-    try:
-        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                             text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return [int(x) for x in out.split() if x.isdigit()]
+    needle = str(Path(profile)).lower()
+    return [pid for pid, _ in procs.find("msedge.exe", "chrome.exe") if needle in procs.command_line(pid).lower()]
 
 
 def kill_profile(profile: Path) -> int:
@@ -101,6 +104,32 @@ def kill_profile(profile: Path) -> int:
     for pid in pids:
         subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
     return len(pids)
+
+
+def trim_profile(profile: Path, wait_s: float = 0.0) -> None:
+    """Delete the profile's caches. Only for a profile no browser is running in; one that was ended a moment ago may hold its files for up to ``wait_s``."""
+    end = time.monotonic() + wait_s
+    left = [Path(profile) / name for name in CACHES]
+    while True:
+        for d in left:
+            shutil.rmtree(d, ignore_errors=True)
+        left = [d for d in left if d.exists()]
+        if not left or time.monotonic() >= end:
+            return
+        time.sleep(0.1)
+
+
+def stop_profile(profile: Path) -> int:
+    """End the browser of ``profile`` and take its caches off the disk."""
+    n = kill_profile(profile)
+    trim_profile(profile, 2.0)
+    return n
+
+
+def trim_home(base: Path) -> None:
+    """The caches of every copy's profile in the data folder ``base``, while EqVoice is not running."""
+    for profile in [Path(base) / "browser-profile"] + sorted(Path(base).glob("copy-*/browser-profile")):
+        trim_profile(profile)
 
 
 def launch(exe: Path, url: str, profile: Path, **kw) -> subprocess.Popen:

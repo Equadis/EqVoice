@@ -182,7 +182,7 @@ function Frame.Encode(state, maxBytes)
 end
 
 -- ------------------------------------------------------------------ decode
--- Used by the tests and by /ev diag bridge to prove the encoder round-trips.
+-- Used by the tests to prove the encoder round-trips.
 
 function Frame.Decode(bytes)
 	local len = string.len(bytes)

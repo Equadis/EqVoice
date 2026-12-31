@@ -35,4 +35,4 @@ if ($Link) {
   Copy-Item $src $dst -Recurse
   Write-Host "copied to $dst"
 }
-Write-Host "In game: /reload, then /ev status and /ev diag api"
+Write-Host "In game: /reload, then /ev status"

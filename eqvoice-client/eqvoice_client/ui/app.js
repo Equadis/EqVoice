@@ -103,21 +103,6 @@ function ipClass(a) {
   return a.indexOf(':') >= 0 ? 'public6' : 'unknown';
 }
 
-function toneWav(freqs, secs) {
-  const rate = 22050, per = Math.floor(rate * secs), n = per * freqs.length;
-  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  str(36, 'data'); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) {
-    const j = i % per, env = Math.min(1, j / 600, (per - j) / 600);
-    v.setInt16(44 + i * 2, Math.round(Math.sin(2 * Math.PI * freqs[Math.floor(i / per)] * j / rate) * 0.5 * env * 32767), true);
-  }
-  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-}
-
 // The numbers (how far a voice carries, how loud it is up close, how a raised voice is recognised) are in voicemodel.js, loaded
 // first, so that a real browser can test them on their own.
 const VM = window.VoiceModel;
@@ -160,7 +145,6 @@ class Media {
     this.keyboard = true;           // keep keyboard clacks and other short noises off the microphone
     this.denoise = true;            // RNNoise on the microphone (a neural noise suppressor, in an audio worklet)
     this.denoiseOk = undefined;     // false when the suppressor could not be loaded: the microphone is sent without it
-    this.selfWhisper = false;       // the whisper key is held
     this.autoGain = false;          // the browser's automatic microphone level: off, so that a louder voice is heard as louder
     this.fxBroken = '';             // set when the chain went silent or could not be built: everything then plays plain
     this.spatial = 'headphones';    // where voices are heard from: 'mono', 'speakers' or 'headphones' (VM.spatialFor)
@@ -196,7 +180,7 @@ class Media {
         this.processing = c.processing !== false;
         this.outputId = c.output || '';
         this.volumes = c.volumes || {};
-        this.master = c.master == null ? 1 : Math.max(0, Math.min(1, Number(c.master)));
+        this.master = c.master == null ? 1 : Math.max(0, Math.min(2, Number(c.master)));
         if (c.input_gain != null && isFinite(Number(c.input_gain))) this.inputGain = Math.max(0, Math.min(2, Number(c.input_gain)));
         this.bitrate = normBitrate(c.bitrate);
         if (c.curve) this.curve = Object.assign({}, VM.DEFAULT_CURVE, c.curve);
@@ -226,15 +210,15 @@ class Media {
       case 'mic_test': await this.setMicTest(!!c.on); break;
       case 'deafen': this.deafened = !!c.value; this.peers.forEach((p) => { p.audio.muted = this.deafened; }); break;
       case 'volume': { const v = Math.max(0, Math.min(2, Number(c.value))); if (isFinite(v)) { this.volumes[c.sid] = v; const p = this.peers.get(c.sid); if (p) p.userVol = v; } } break;
-      case 'master': this.master = Math.max(0, Math.min(1, Number(c.value))); break;
+      case 'master': this.master = Math.max(0, Math.min(2, Number(c.value))); break;
       case 'input_gain': await this.setInputGain(c.value); break;
       case 'calibrate': await this.startCalibration(c.plan); break;
       case 'calibrate_cancel': this.stopCalibration('cancelled'); break;
       case 'bitrate': this.bitrate = normBitrate(c.value); this.applyBitrateAll(); break;
       case 'curve': if (c.value) this.curve = Object.assign({}, VM.DEFAULT_CURVE, c.value); break;       // the boost option changed
       case 'level': this.autoLevel = !!c.value; break;
-      case 'cue': this.cue(c.kind); break;
-      case 'self_state': this.selfMute = !!c.mute; this.selfDeaf = !!c.deaf; this.selfWhisper = !!c.whisper; this.peers.forEach((p) => this.sendState(p)); break;
+      case 'cue': this.cue(c.kind).catch((e) => console.warn('cue', e)); break;
+      case 'self_state': this.selfMute = !!c.mute; this.selfDeaf = !!c.deaf; this.peers.forEach((p) => this.sendState(p)); break;
       case 'gate':                                                          // the noise gate's mode and bar changed: the filter takes it live
         this.gateMode = c.mode === 'manual' ? 'manual' : 'auto';
         if (isFinite(Number(c.db))) this.gateDb = Number(c.db);
@@ -664,7 +648,7 @@ class Media {
 
   sendState(p) {
     if (p.dc && p.dc.readyState === 'open') {
-      try { p.dc.send(JSON.stringify({ t: 'state', mute: this.selfMute, deaf: this.selfDeaf, whisper: this.selfWhisper })); } catch (_) { /* a closing channel */ }
+      try { p.dc.send(JSON.stringify({ t: 'state', mute: this.selfMute, deaf: this.selfDeaf })); } catch (_) { /* a closing channel */ }
     }
   }
 
@@ -715,7 +699,7 @@ class Media {
         const db = VM.levelDb(this.lvBuf), dt = Math.min(0.1, (now - p.loudT) / 1000), rms = Math.pow(10, db / 20);
         p.loud.update(db, dt);
         const measured = p.va.update(db, p.loud.s, dt, p.loud.q);
-        const vl = p.whisper && measured > 0 ? 1 : measured;      // whispering uses the one-bubble icon, without changing audio gain
+        const vl = p.whisper && measured > 0 ? 1 : measured;      // someone on 1.0.1 holding its whisper key: the one-bubble icon, without changing audio gain
         if (vl !== p.vlevel) { p.vlevel = vl; send({ t: 'peer', sid: p.sid, ep: p.ep, type: 'vlevel', level: vl }); }
         // the browser's own energy and level figures stand still for a voice that goes through Web Audio, so the chain keeps them itself
         p.chainEnergy += rms * rms * dt;
@@ -921,16 +905,26 @@ class Media {
 
   applySinkAll() { this.peers.forEach((p) => this.applySink(p.audio)); }
 
-  // A short blip when you mute, unmute, deafen or undeafen (falling = off, rising = on), through the same speakers as the voices.
-  cue(kind) {
+  // A short blip when you mute, unmute, deafen or undeafen (falling = off, rising = on), through the same speakers as the voices (the system's when
+  // those are gone). An audio context makes it, not an <audio> element with a sound in it: the browser does not load one of those in a window that is
+  // out of sight, where this page lives, until something else has played there (a voice), so the blip would wait for the first player you meet.
+  async cue(kind) {
     const notes = { mute: [620, 420], unmute: [420, 620], deafen: [520, 390, 280], undeafen: [280, 390, 520] }[kind];
     if (!notes) return;
-    const a = new Audio(toneWav(notes, 0.07));
-    a.volume = 0.35;
-    a.onended = () => URL.revokeObjectURL(a.src);
-    (async () => {
-      try { if (a.setSinkId) await a.setSinkId(this.outputId || ''); await a.play(); } catch (_) { /* a cue is a courtesy */ }
-    })();
+    const ctx = new AudioContext();                              // its own: the voices' context must not depend on a device that can be unplugged
+    if (this.outputId && ctx.setSinkId) await ctx.setSinkId(this.outputId).catch((e) => console.warn('the blip plays on the system default', e));
+    const len = 0.07, edge = 0.027, loud = 0.175, start = ctx.currentTime + 0.03;
+    notes.forEach((hz, i) => {
+      const osc = ctx.createOscillator(), env = ctx.createGain(), t = start + i * len;
+      osc.frequency.value = hz;
+      env.gain.setValueAtTime(0, t);
+      env.gain.linearRampToValueAtTime(loud, t + edge);
+      env.gain.setValueAtTime(loud, t + len - edge);
+      env.gain.linearRampToValueAtTime(0, t + len);
+      osc.connect(env); env.connect(ctx.destination);
+      osc.start(t); osc.stop(t + len);
+      if (i === notes.length - 1) osc.onended = () => setTimeout(() => ctx.close(), 200);        // (what the device still holds is heard out)
+    });
   }
 
   async statsTick() {
@@ -984,6 +978,38 @@ const media = new Media();
 // ------------------------------------------------------------------ render
 
 function text(node, s) { if (node.textContent !== s) node.textContent = s; }
+
+// The filled part of a slider's track (style.css draws it from --v).
+function paintRange(r) { r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min)) * 100 + '%'); }
+document.addEventListener('input', (e) => { if (e.target.type === 'range') paintRange(e.target); });
+
+// The launcher's rising bubbles: outlines, 12 steps a second, that fade in at the bottom and out at the top. None in the hidden engine window, none
+// for a player who asked Windows for less motion; a hidden window does not draw.
+function bubbles(canvas) {
+  const g = canvas.getContext('2d'), list = [];
+  const put = (b, w, y) => Object.assign(b, { x: Math.random() * w, y, r: 3 + Math.random() * 7, v: 1.2 + Math.random() * 2.4 });
+  let last = 0;
+  const frame = (t) => {
+    requestAnimationFrame(frame);
+    if (t - last < 83) return;
+    last = t;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const n = Math.max(5, Math.min(18, Math.round((w * h) / 16000)));
+    while (list.length < n) list.push(put({}, w, Math.random() * h));
+    list.length = n;
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = '#8fc4ee';
+    list.forEach((b) => {
+      b.y -= b.v;
+      if (b.y < -b.r) put(b, w, h + b.r);
+      g.globalAlpha = 0.4 * Math.max(0, Math.min(1, b.y / 40, (h - b.y) / 24));
+      g.beginPath(); g.arc(b.x, b.y, b.r, 0, 2 * Math.PI); g.stroke();
+    });
+  };
+  requestAnimationFrame(frame);
+}
+if (ROLE !== 'engine' && !matchMedia('(prefers-reduced-motion: reduce)').matches) bubbles($('bubbles'));
 
 function pill(id, cls, label) {
   const n = $(id);
@@ -1049,7 +1075,7 @@ function render() {
 
   $('mode-ptt').checked = v.mode === 'ptt';
   $('mode-open').checked = v.mode === 'open';
-  text($('btn-key'), v.ptt_label || '…');
+  if (!capturing) text($('btn-key'), v.ptt_label || 'Not set');
   if (document.activeElement !== $('master-vol')) $('master-vol').value = Math.round((v.master == null ? 1 : v.master) * 100);
   if (document.activeElement !== $('inp-vol')) $('inp-vol').value = Math.round((v.input_gain == null ? 1 : v.input_gain) * 100);
   text($('inp-vol-n'), Math.round((v.input_gain == null ? 1 : v.input_gain) * 100) + '%');
@@ -1102,7 +1128,7 @@ function render() {
       tr.dataset.sid = p.sid;
       for (let i = 0; i < 6; i++) tr.appendChild(document.createElement('td'));
       const vol = document.createElement('input');
-      vol.type = 'range'; vol.min = 0; vol.max = 150; vol.value = 100;
+      vol.type = 'range'; vol.min = 0; vol.max = 200; vol.value = 100;
       vol.oninput = () => send({ t: 'ui', cmd: 'peer_volume', sid: p.sid, value: vol.value / 100 });
       tr.children[5].appendChild(vol);
       const pm = document.createElement('button');
@@ -1177,6 +1203,8 @@ function render() {
   const tn = m.test_names;
   $('t-test').hidden = $('m-test').hidden = tn == null;
   if (tn != null) text($('m-test'), Object.keys(tn).length ? Object.entries(tn).map(([n, d]) => n + ' ' + d + ' yd').join(', ') : 'none seen by the game yet');
+
+  document.querySelectorAll('input[type=range]').forEach(paintRange);
 
   if (S.sim) renderSim();
   $('s-sim').hidden = !S.sim;
@@ -1276,24 +1304,28 @@ window.addEventListener('mouseup', talkUp);
 window.addEventListener('touchend', talkUp);
 window.addEventListener('blur', talkUp);
 
-let capturing = false;
-$('btn-key').onclick = () => {
-  capturing = true;
-  text($('btn-key'), 'press a key or mouse button…');
+// A new hotkey: the keys (or mouse buttons) held together, at most three, until one is let go. Escape: no hotkey.
+let capturing = null;                                             // the keys held so far, while a new hotkey is chosen
+const capture = (on) => { capturing = on ? [] : null; send({ t: 'ui', cmd: 'key_capture', value: on }); };
+const bind = (keys) => { capture(false); send({ t: 'ui', cmd: 'ptt_key', keys }); };
+const hold = (k) => {
+  const same = (h) => (k.code ? h.code === k.code : h.button === k.button);
+  if (capturing.length < 3 && !capturing.some(same)) capturing.push(k);
 };
+$('btn-key').onclick = () => { capture(true); text($('btn-key'), 'hold up to 3 keys (Esc: none)…'); };
 window.addEventListener('keydown', (e) => {
   if (!capturing) return;
   e.preventDefault();
-  if (e.code === 'Escape') { capturing = false; render(); return; }
-  capturing = false;
-  send({ t: 'ui', cmd: 'ptt_key', code: e.code, key: e.key });
+  if (e.code === 'Escape') bind([]); else hold({ code: e.code, key: e.key });
 }, true);
 window.addEventListener('mousedown', (e) => {
   if (!capturing || e.target === $('btn-key')) return;
   e.preventDefault();
-  capturing = false;
-  send({ t: 'ui', cmd: 'ptt_key', button: e.button });
+  hold({ button: e.button });
 }, true);
+const letGo = (e) => { if (capturing && capturing.length) { e.preventDefault(); bind(capturing); } };
+window.addEventListener('keyup', letGo, true);
+window.addEventListener('mouseup', letGo, true);
 
 $('diag-copy').onclick = async () => {
   try {
@@ -1351,7 +1383,6 @@ function calRender(info) {
 }
 function calResult(m) { calRender({ phase: m.ok === false && m.quality !== 'noisy' && m.quality !== 'good' ? 'failed' : 'result', quality: m.quality, text: m.text, error: m.text }); }
 $('diag-net').onclick = () => { showReport({ text: 'Checking your connection...' }); send({ t: 'ui', cmd: 'netcheck' }); };
-$('diag-report').onclick = () => send({ t: 'ui', cmd: 'save_report' });
 
 $('sim-add').onclick = () => {
   send({ t: 'ui', cmd: 'sim_add', name: $('sim-add-name').value.trim() });
