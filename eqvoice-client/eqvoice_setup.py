@@ -2,8 +2,8 @@
 import sys
 
 from eqvoice_client.logbuf import setup_logging
-from eqvoice_client.setup_app import default_data_dir, run_setup
+from eqvoice_client.setup_app import run_setup
 
 if __name__ == "__main__":
-    setup_logging(default_data_dir(), "INFO", console=False)
+    setup_logging("INFO", console=False)
     sys.exit(run_setup(sys.argv[1:]))

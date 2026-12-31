@@ -1384,7 +1384,6 @@ function calRender(info) {
 }
 function calResult(m) { calRender({ phase: m.ok === false && m.quality !== 'noisy' && m.quality !== 'good' ? 'failed' : 'result', quality: m.quality, text: m.text, error: m.text }); }
 $('diag-net').onclick = () => { showReport({ text: 'Checking your connection...' }); send({ t: 'ui', cmd: 'netcheck' }); };
-$('diag-report').onclick = () => send({ t: 'ui', cmd: 'save_report' });
 
 $('sim-add').onclick = () => {
   send({ t: 'ui', cmd: 'sim_add', name: $('sim-add-name').value.trim() });

@@ -140,20 +140,18 @@ def test_only_the_addons_own_files_name_a_character(tmp_path):
 
 def test_the_live_feed_prints_only_new_connection_lines(tmp_path):
     import realtest
-    home = tmp_path / "home-Alice"
-    (home / "logs").mkdir(parents=True)
-    log = home / "logs" / "eqvoice.log"
+    log = tmp_path / "client-Alice.out"
     log.write_text("2026-10-17 02:00:00,100 INFO  eqvoice.trace: TRACE desktop webrtc_path name=Old path=direct-nat\n", encoding="utf-8")
     feed = realtest.Feed()
-    assert feed.new_lines({"Alice": home}) == [], "what happened before the feed started is not replayed"
+    assert feed.new_lines({"Alice": log}) == [], "what happened before the feed started is not replayed"
     with open(log, "a", encoding="utf-8") as f:
         f.write("2026-10-17 02:01:02,500 INFO  eqvoice.trace: TRACE desktop webrtc_path name=Bobby path=direct-nat turn_used=no\n")
         f.write("2026-10-17 02:01:02,600 INFO  eqvoice.trace: TRACE desktop outbound_read frame=3\n")
         f.write("2026-10-17 02:01:03,000 INFO  eqvoice.trace: TRACE desktop peer name=Bobby NEARBY_PENDING -> CONNECTING why=x\n")
         f.write("2026-10-17 02:01:03,100 INFO  eqvoice.trace: TRACE desktop peer name=Bobby UNKNOWN -> SEEN why=x\n")
-    got = feed.new_lines({"Alice": home})
+    got = feed.new_lines({"Alice": log})
     assert len(got) == 2 and "[Alice] 02:01:02 webrtc_path name=Bobby path=direct-nat" in got[0] and "CONNECTING" in got[1]
-    assert feed.new_lines({"Alice": home}) == []
+    assert feed.new_lines({"Alice": log}) == []
 
 
 def test_every_client_the_launcher_starts_has_a_command_line_the_client_accepts(tmp_path, monkeypatch):
@@ -175,23 +173,6 @@ def test_every_client_the_launcher_starts_has_a_command_line_the_client_accepts(
         assert ns.token and not ns.token.startswith("-") and ns.join_code == "deadbeef"
         tokens.add(ns.token)
     assert len(tokens) == 300, "a fresh token every launch"
-
-
-def test_logs_from_a_friend_still_on_the_old_name_are_read(tmp_path):
-    """A friend who has not updated sends logs/octovoice.log; one who has sends logs/eqvoice.log. Both give the same events."""
-    import zipfile
-    import realtest
-    line = "2026-10-17 02:01:02,500 INFO  %s.trace: TRACE desktop webrtc_path name=Bobby path=direct-nat\n"
-    old, new = tmp_path / "old.zip", tmp_path / "new.zip"
-    with zipfile.ZipFile(old, "w") as z:
-        z.writestr("logs/octovoice.log", line % "octovoice")
-    with zipfile.ZipFile(new, "w") as z:
-        z.writestr("logs/eqvoice.log", line % "eqvoice")
-    assert len(realtest.friend_client(old).events) == 1 and len(realtest.friend_client(new).events) == 1
-    folder = tmp_path / "folder"
-    (folder / "logs").mkdir(parents=True)
-    (folder / "logs" / "octovoice.log").write_text(line % "octovoice", encoding="utf-8")
-    assert len(realtest.friend_client(folder).events) == 1
 
 
 def test_realtest_installs_the_addon_only_into_a_real_game_folder(tmp_path, monkeypatch):

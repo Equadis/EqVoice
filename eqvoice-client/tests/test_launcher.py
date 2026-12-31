@@ -1,9 +1,8 @@
 """What a double-click does, and the two app behaviours it relies on: closing the window quits, and the window's support buttons."""
 import asyncio
 import json
+import os
 import sys
-import zipfile
-from pathlib import Path
 
 import pytest
 
@@ -102,13 +101,14 @@ def test_without_hub_txt_arguments_are_left_alone(tmp_path, monkeypatch):
     assert launcher.with_hub(["--netcheck"]) == ["--netcheck"]
 
 
-def test_a_windowed_exe_gets_real_output_streams(tmp_path, monkeypatch):
+def test_a_windowed_exe_can_print_without_a_console_and_without_a_file(monkeypatch):
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
-    launcher.fix_std_streams(tmp_path)
+    assert launcher.fix_std_streams() is False, "nobody reads along: no console logging"
     print("this would have crashed a windowed exe", flush=True)
     sys.stderr.write("so would this\n")
-    assert sys.stdout is not None and sys.stderr is not None
+    assert sys.stdout.name == sys.stderr.name == os.devnull
+    assert launcher.fix_std_streams() is True, "with streams of its own they are left alone"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows mutex")
@@ -351,12 +351,47 @@ def test_a_game_restarted_at_once_waits_for_the_place_of_the_copy_that_is_ending
     assert launcher.take_slot(True).slot == 2, "two games: a second copy, at once"
 
 
-def test_a_crash_is_written_down_and_shown_in_words(tmp_path, monkeypatch, setup_env):
+def test_the_logs_of_an_earlier_version_are_deleted_and_nothing_else(tmp_path):
+    from eqvoice_client.config import remove_old_logs
+    for folder in (tmp_path / "logs", tmp_path / "copy-2" / "logs"):
+        folder.mkdir(parents=True)
+        for name in ("eqvoice.log", "eqvoice.log.1", "console.txt", "console.old.txt", "crash.txt", "netcheck.txt"):
+            (folder / name).write_text("0123456789", encoding="utf-8")
+    (tmp_path / "copy-2" / "logs" / "my notes.txt").write_text("the player's own", encoding="utf-8")
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    assert remove_old_logs(tmp_path) == 120
+    assert sorted(f.relative_to(tmp_path).as_posix() for f in tmp_path.rglob("*") if f.is_file()) == ["config.json", "copy-2/logs/my notes.txt"]
+    assert not (tmp_path / "logs").exists(), "the empty folder goes too"
+    assert remove_old_logs(tmp_path) == 0 and remove_old_logs(tmp_path / "nowhere") == 0
+
+
+def test_a_start_deletes_the_old_logs(tmp_path, monkeypatch, setup_env):
+    home = tmp_path / "h"
+    (home / "logs").mkdir(parents=True)
+    (home / "logs" / "eqvoice.log").write_text("old", encoding="utf-8")
+    monkeypatch.setattr(launcher, "SingleInstance", NotRunning)
+    monkeypatch.setattr(launcher, "_double_click", lambda *a: 0)
+    assert launcher.double_click(home) == 0 and not (home / "logs").exists()
+
+
+def test_logging_stays_in_memory():
+    import logging
+    from eqvoice_client import logbuf
+    root = logging.getLogger("eqvoice")
+    before = list(root.handlers)
+    try:
+        logbuf.setup_logging("INFO", console=False)
+        assert root.handlers == [logbuf.RING], "no file, and no console unless somebody reads it"
+    finally:
+        root.handlers[:] = before
+
+
+def test_a_crash_is_shown_in_words_and_leaves_no_file(tmp_path, monkeypatch, setup_env):
     d = Dialogs(monkeypatch)
     monkeypatch.setenv("EQVOICE_HOME", str(tmp_path / "crash-home"))             # a test must never write into the player's real data folder
     monkeypatch.setattr(launcher, "double_click", lambda home=None, game_pid=0: 1 / 0)
     assert launcher.main([]) == 2
-    assert "ZeroDivisionError" in (tmp_path / "crash-home" / "logs" / "crash.txt").read_text(encoding="utf-8")
+    assert not (tmp_path / "crash-home").exists(), "nothing is written to disk"
     assert d.kinds() and d.kinds()[-1] == "error" and "ZeroDivisionError" in d.messages[-1][1]
 
 
@@ -409,33 +444,12 @@ def test_without_the_flag_closing_the_window_changes_nothing(tmp_path):
 
 # ------------------------------------------------------- the window's support buttons
 
-def test_save_report_button_makes_a_zip_and_says_where(tmp_path, monkeypatch):
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "user"))
-    (tmp_path / "user" / "Desktop").mkdir(parents=True)
-
-    async def go():
-        async with Scene(tmp_path) as sc:
-            a = await sc.add("Alice", page=False)
-            pa = FakePage(a)
-            await pa.connect(sc.session)
-            await pa.ws.send_json({"t": "ui", "cmd": "save_report"})
-            await until(lambda: pa.reports, 10, "the answer")
-            text = pa.reports[-1]["text"]
-            assert text.startswith("Saved: ") and "Send that one file" in text
-            zips = list((tmp_path / "user" / "Desktop").glob("EqVoice-logs-*.zip"))
-            assert len(zips) == 1
-            with zipfile.ZipFile(zips[0]) as z:
-                assert "system.txt" in z.namelist() and "config.json" in z.namelist()
-            await pa.close()
-    run(go(), 60)
-
-
 def test_check_my_connection_button_answers_in_the_window(tmp_path, monkeypatch):
     from eqvoice_client import netcheck
 
-    def fake_run(url, code, show_ips, report):
-        Path(report).parent.mkdir(parents=True, exist_ok=True)
-        Path(report).write_text("hub OK\nSTUN OK\nready for a voice test\n", encoding="utf-8")
+    def fake_run(url, code, show_ips, say):
+        for line in ("hub OK", "STUN OK", "ready for a voice test"):
+            say(line)
         return 0
     monkeypatch.setattr(netcheck, "run", fake_run)
 

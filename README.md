@@ -36,17 +36,18 @@ One small panel in the game, with the look of EqUpdater: blue, bubbles, yellow f
 - **What setup adds:** the program in your user folder, and in the game folder the addon, `EqVoice.dll`, its line in `dlls.txt`, and the official ClassicAPI if you do not have one. No administrator rights unless your game folder needs them.
 - **You choose your microphone, speakers and key** in the first-run setup. EqVoice only talks to players who also have it, and only the ones near you.
 - **You decide who you hear.** Mute or block anyone at any time. Turn the icons over heads off with one button.
-- **Nothing leaves your PC unless you send it.** Logs are saved as a zip only when you press **Export Logs**, and hold no audio.
+- **Nothing is recorded.** EqVoice writes no log files and saves no audio. It keeps your settings, and that is all.
 
-## Something wrong? Send logs
+## Something wrong?
 
-1. In game: `/eqvoice` → **Export Logs** (or tray icon → *Export logs*).
-2. A zip appears on your Desktop with Explorer open on it. It holds logs only, no audio.
-3. Join the [OctoWoW Discord](https://discord.gg/QtdNpKnU72), then in
-   [this channel](https://discord.com/channels/1547014756463026197/1567260437102202880) DM or message **Equadis** with:
-   - the zip (drag it into the chat)
-   - your character name and realm
-   - what you did, what you expected, and what happened
+Restart WoW first: EqVoice starts with it. If the game says EqVoice is not running, check that your antivirus did not remove it, and add it again in EqUpdater.
+
+Still wrong? Join the [OctoWoW Discord](https://discord.gg/QtdNpKnU72), then in
+[this channel](https://discord.com/channels/1547014756463026197/1567260437102202880) DM or message **Equadis** with:
+
+- your character name and realm
+- what you did, what you expected, and what happened
+- a screenshot of the panel (`/eqvoice`)
 
 ## For developers
 

@@ -6,7 +6,6 @@ Standard library and ctypes only, so the same code runs inside the packaged exe.
     install_addon(wow)           copy the addon into <game>\\Interface\\AddOns\\EqVoice (only files that differ; stale ones go)
     enable_addon(wow)            switch the addon on for every character (the game lists new addons as "disabled" for existing ones)
     read_hub()                   the voice server's address, from hub.txt beside the program or built into it
-    make_report(cfg)             a zip of logs for whoever is helping (no passwords, no network addresses)
     install_extension(wow)       EqVoice.dll (and ClassicAPI.dll when the game has none) and their lines in dlls.txt
     pick_folder(), message(), ask_yes_no()     the few native dialogs (ctypes)
 
@@ -17,17 +16,15 @@ from __future__ import annotations
 
 import logging
 import os
-import platform
 import re
 import subprocess
 import sys
 import time
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from . import __version__, procs
+from . import procs
 
 log = logging.getLogger("eqvoice.installer")
 
@@ -590,57 +587,3 @@ def pick_folder(title: str = "Choose the folder that contains WoW.exe") -> Optio
         return Path(path.value) if shell32.SHGetPathFromIDListW(pidl, path) else None
     finally:
         ole32.CoTaskMemFree(pidl)
-
-
-# --------------------------------------------------------------------------------------------- reports
-
-def system_text(cfg, wow: Optional[Path]) -> str:
-    host = str(cfg.signalling_url).split("//", 1)[-1].split("/", 1)[0]
-    return "\n".join([
-        "time: " + time.strftime("%Y-%m-%d %H:%M:%S"), "windows: " + platform.platform(), "python: " + sys.version.split()[0],
-        "eqvoice: " + __version__, "packaged exe: %s" % frozen(), "voice server host: " + host,
-        "game folder found: %s" % bool(wow), "ClassicAPI.dll: %s" % bool(wow and classicapi_present(wow)),
-        "addon installed: %s" % bool(wow and (Path(wow) / "Interface" / "AddOns" / ADDON_NAME / (ADDON_NAME + ".toc")).exists()),
-        "microphone mode: %s" % cfg.audio.mode, ""])
-
-
-REPORT_FILE_CAP = 1_500_000                                  # a file longer than this goes into the report as its newest 1.5 MB (Discord takes small files)
-
-
-def _add_capped(z, f: Path, arcname: str) -> None:
-    try:
-        size = f.stat().st_size
-        if size <= REPORT_FILE_CAP:
-            z.write(f, arcname)
-            return
-        with open(f, "rb") as fh:
-            fh.seek(size - REPORT_FILE_CAP)
-            z.writestr(arcname, b"[... the start of this file is left out: " + str(size - REPORT_FILE_CAP).encode() + b" bytes ...]\n" + fh.read())
-    except OSError:
-        pass
-
-
-def make_report(cfg, dest_dir: Optional[Path] = None) -> Path:
-    """Zip what helps someone else work out what is wrong: the logs, the settings with the server code blanked out, the addon's own
-    notes. It holds character names and the kind of network you have (private/public), nothing else."""
-    import json
-    wow = Path(cfg.bridge.wow_dir) if cfg.bridge.wow_dir else None
-    if dest_dir is None:
-        desk = Path.home() / "Desktop"
-        dest_dir = desk if desk.exists() else Path(cfg.home)
-    Path(dest_dir).mkdir(parents=True, exist_ok=True)
-    out = Path(dest_dir) / ("EqVoice-logs-%s.zip" % time.strftime("%Y%m%d-%H%M%S"))
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("system.txt", system_text(cfg, wow))
-        z.writestr("config.json", json.dumps(cfg.redacted(), indent=2, sort_keys=True))
-        logs = Path(cfg.home) / "logs"
-        for f in sorted(logs.glob("*")) if logs.exists() else []:
-            if f.is_file():
-                _add_capped(z, f, "logs/" + f.name)
-        if wow and (wow / "WTF" / "Account").exists():
-            for f in (wow / "WTF" / "Account").glob("*/SavedVariables/EqVoice.lua"):
-                _add_capped(z, f, "addon/" + f.parent.parent.name + "-EqVoice.lua")
-        if wow and (wow / "CustomData").exists():                               # what the addon and the app last said to each other
-            for f in sorted((wow / "CustomData").glob("eqvoice*.txt")):
-                _add_capped(z, f, "game/" + f.name)
-    return out

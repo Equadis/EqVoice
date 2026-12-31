@@ -73,15 +73,6 @@ echo.
 pause
 """
 
-LOGS_BAT = r"""@echo off
-title EqVoice logs
-cd /d "%~dp0"
-if exist venv\Scripts\python.exe (set PY=venv\Scripts\python.exe) else (set PY=python)
-%PY% eqvoice_friend.py logs
-echo.
-pause
-"""
-
 README = """EqVoice voice test  -  about 10 minutes
 ==========================================
 
@@ -91,7 +82,7 @@ and the same OctoWoW game client you normally play with.
 1. Unzip this folder anywhere (not in Program Files).
 
 2. Double-click  NETCHECK.bat .  It should end with "ready for a voice test".
-   If it does not, send me a screenshot (or run SEND-LOGS.bat).
+   If it does not, send me a screenshot.
 
 3. Double-click  START-EqVoice.bat .  The first time it sets itself up (a minute) and installs the EqVoice addon into your game
    folder (it finds the folder itself if WoW is running, otherwise it asks for the folder with WoW.exe).
@@ -104,8 +95,8 @@ and the same OctoWoW game client you normally play with.
 
 6. Walk away from me in a straight line. My voice should fade out by about 40 yards (a shout carries to about 85). Walk back: it returns.
 
-7. When you are done, or if anything failed: close the EqVoice window, double-click  SEND-LOGS.bat ,
-   and send me the zip it makes on your Desktop.
+7. If anything failed: in the EqVoice window scroll down to Diagnostics, press "Copy diagnostics" and paste it to me.
+   When you are done, close the EqVoice window.
 
 Nothing is installed outside this folder and the addon folder. To remove everything: delete this folder and
 <your game folder>\\Interface\\AddOns\\EqVoice.
@@ -123,8 +114,7 @@ def build_python_pack(hub_url: str, join_code: str, out_dir: Path) -> Path:
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     (pack / "client" / "requirements.txt").write_text("aiohttp>=3.9\ncryptography>=42\n", encoding="utf-8")
     shutil.copy(PACK_SRC / "eqvoice_friend.py", pack / "eqvoice_friend.py")
-    for name, body in (("_setup.bat", SETUP_BAT), ("START-EqVoice.bat", START_BAT), ("NETCHECK.bat", NETCHECK_BAT),
-                       ("SEND-LOGS.bat", LOGS_BAT)):
+    for name, body in (("_setup.bat", SETUP_BAT), ("START-EqVoice.bat", START_BAT), ("NETCHECK.bat", NETCHECK_BAT)):
         (pack / name).write_bytes(body.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
     (pack / "README.txt").write_bytes(README.replace("\n", "\r\n").encode("ascii", "replace"))
     (pack / "hub.txt").write_text((hub_url + " " + join_code).strip() + "\n", encoding="utf-8")
@@ -168,7 +158,7 @@ EXE_README = """EqVoice  -  proximity voice chat for OctoWoW
    Click a name in the panel to mute that player; the Blocklist button lists everyone you have blocked.
 
 Something wrong?  In the EqVoice window, scroll down to Diagnostics: "Check my connection" tests your network, and
-"Save report" puts a zip of logs on your Desktop to send to whoever is helping you.
+"Copy diagnostics" puts a description on the clipboard to paste to whoever is helping you.
 
 You need the OctoWoW game client you normally play with: it must start with nampower.dll and ClassicAPI.dll loaded (they are
 listed in dlls.txt in the game folder). If typing  /ev status  in the game says "no file API" or "UNAVAILABLE (needs

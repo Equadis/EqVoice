@@ -16,7 +16,7 @@ Started by hand while a game is open it does the same for that game. Started by 
 
 With arguments (--netcheck, --no-browser, the test flags) it is the ordinary command-line client, with the server address filled in
 from hub.txt when none is given. The game may be full screen, so nothing at start waits for a click: what the player should know is said by the tray icon.
-Whatever goes wrong is written to <home>\\logs\\crash.txt and shown in words, not as a traceback.
+Whatever goes wrong is shown in words. Nothing is logged to disk: a test that wants to read along captures the program's output.
 """
 from __future__ import annotations
 
@@ -32,12 +32,12 @@ from typing import Optional
 
 from . import __version__, installer, procs, tray
 from .app import UI_DIR, App
-from .config import DEFAULTS, Config, default_home
+from .config import DEFAULTS, Config, default_home, remove_old_logs
 from .logbuf import setup_logging
 
 log = logging.getLogger("eqvoice.launcher")
 TITLE = "EqVoice"
-BUILD_LABEL = "EqVoice %s" % __version__          # what the logs, the tray menu and the installer call this build
+BUILD_LABEL = "EqVoice %s" % __version__          # what the tray menu and the installer call this build
 
 NO_GAME = ("EqVoice starts by itself when you start WoW, and closes when you close it.\n\nThere is nothing to open here: just start the game.")
 
@@ -48,26 +48,15 @@ def switched_off_text(names: list) -> str:
     return "The EqVoice addon is off for %s. It is switched on when you close the game, or tick it under AddOns on the character screen." % shown
 
 
-def fix_std_streams(home: Path) -> None:
-    """A windowed exe has no console: sys.stdout and sys.stderr are None. Point them somewhere real so nothing that prints can crash."""
-    if sys.stdout is not None and sys.stderr is not None:
-        return
-    try:
-        logs = Path(home) / "logs"
-        logs.mkdir(parents=True, exist_ok=True)
-        console = logs / "console.txt"
-        try:
-            if console.exists() and console.stat().st_size > 1_000_000:               # (it only ever grew: the last megabyte is kept)
-                os.replace(console, logs / "console.old.txt")
-        except OSError:
-            pass
-        sink = open(console, "a", encoding="utf-8", errors="replace", buffering=1)
-    except OSError:
-        sink = open(os.devnull, "w")
+def fix_std_streams() -> bool:
+    """A windowed exe has no console: sys.stdout and sys.stderr are None, and anything that prints would crash. Give them the null device.
+    True when somebody is reading along (a console, or a test that captures the output)."""
+    captured = sys.stderr is not None
     if sys.stdout is None:
-        sys.stdout = sink
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
     if sys.stderr is None:
-        sys.stderr = sink
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    return captured
 
 
 MAX_COPIES = 4                                     # copies of EqVoice at once on one PC (one per game window)
@@ -274,17 +263,10 @@ def restart_program(app: App) -> None:
     app.request_quit()
 
 
-def open_folder(path) -> None:
-    try:
-        os.startfile(str(path))                                      # type: ignore[attr-defined]  (Windows)
-    except (OSError, AttributeError):
-        log.exception("could not open %s", path)
-
-
 def start_tray(app: App, loop, title: str = "EqVoice") -> Optional[tray.Tray]:
     """The icon in the system tray, or None where there is nowhere to put one (or the player has switched it off, `ui.tray`).
 
-    The menu is small and has no settings in it: which build this is, what EqVoice is doing, Restart, the log folder, a support report, Exit.
+    The menu is small and has no settings in it: which build this is, what EqVoice is doing, Restart, Exit.
     (The settings are in the game.) A developer build (`ui.developer`) also has "Open developer window" and opens it on a double-click."""
     if not cfg_wants_tray(app.cfg) or not tray.available():
         return None
@@ -301,12 +283,7 @@ def start_tray(app: App, loop, title: str = "EqVoice") -> Optional[tray.Tray]:
     def quit_program() -> None:
         loop.call_soon_threadsafe(app.request_quit)
 
-    def report() -> None:
-        loop.call_soon_threadsafe(lambda: asyncio.ensure_future(app._save_report()))
-
-    items = [("Restart EqVoice", lambda: loop.call_soon_threadsafe(lambda: restart_program(app))),
-             ("Open log folder", lambda: open_folder(Path(app.cfg.home) / "logs")),
-             ("Export logs", report)]
+    items = [("Restart EqVoice", lambda: loop.call_soon_threadsafe(lambda: restart_program(app)))]
     t = tray.Tray(UI_DIR / "eqvoice.ico", "EqVoice", activate, quit_program, items=items, header=BUILD_LABEL,
                   status=lambda: holder["tray"].status_text if holder.get("tray") else "",
                   open_label="Open developer window" if developer else None, quit_label="Exit EqVoice")
@@ -409,7 +386,7 @@ async def run_app(cfg: Config, welcome: bool, game: Optional[Game] = None, notes
 
 
 def slot_home(base: Path, slot: int) -> Path:
-    """The first copy keeps the usual data folder; the others each get their own (settings, identity and logs must not be shared)."""
+    """The first copy keeps the usual data folder; the others each get their own (settings and identity must not be shared)."""
     return Path(base) if slot <= 1 else Path(base) / ("copy-%d" % slot)
 
 
@@ -431,14 +408,12 @@ def double_click(home: Optional[Path] = None, game_pid: int = 0) -> int:
     try:
         if inst.already or (inst.slot > 1 and not game_pid and not os.environ.get("EQVOICE_NO_GAME_WATCH")):
             base.mkdir(parents=True, exist_ok=True)
-            fix_std_streams(base)
             if not game_pid:
                 installer.message(TITLE, "EqVoice is already running. Its icon is in the system tray, by the clock.")
             return 0
         home = slot_home(base, inst.slot)
         home.mkdir(parents=True, exist_ok=True)
-        fix_std_streams(home)
-        setup_logging(home, "INFO", console=False)
+        remove_old_logs(base)
         return _double_click(home, inst, game_pid)
     finally:
         inst.release()
@@ -500,10 +475,9 @@ def main(argv: Optional[list] = None) -> int:
         i = argv.index("--home")
         if i + 1 < len(argv):
             home = Path(argv[i + 1])
-    fix_std_streams(home)
+    setup_logging("INFO", console=fix_std_streams())
     if "--uninstall" in argv:                          # Settings > Apps
         from . import setup_app
-        setup_logging(home, "INFO", console=False)
         return setup_app.run_uninstall(argv)
     old, game_pid = pop_number(argv, "--wait-for-pid"), pop_number(argv, "--game-pid")
     if old:                                            # a restart: the copy this one replaces is still ending
@@ -519,13 +493,8 @@ def main(argv: Optional[list] = None) -> int:
         return 0
     except BaseException:                                                                           # noqa: BLE001
         text = traceback.format_exc()
-        try:
-            (home / "logs").mkdir(parents=True, exist_ok=True)
-            (home / "logs" / "crash.txt").write_text(text, encoding="utf-8")
-        except OSError:
-            pass
-        installer.message(TITLE, "EqVoice hit a problem and has to close.\n\n%s\n\nDetails were saved in\n%s" % (
-            text.strip().splitlines()[-1], home / "logs" / "crash.txt"), "error")
+        log.error("%s", text)
+        installer.message(TITLE, "EqVoice hit a problem and has to close.\n\n%s" % text.strip().splitlines()[-1], "error")
         return 2
 
 

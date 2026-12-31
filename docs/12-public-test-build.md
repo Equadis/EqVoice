@@ -24,8 +24,8 @@ connect until one is.
 | All settings in game, nothing on the desktop | **new**: no window at all; settings live in the addon (`EqVoiceDB.settings`) and are replayed to the program when it appears |
 | `/eqvoice`, `/eqvc`, click on the mic icon: one panel | exists, same code path |
 | First-run wizard | **new** (6 pages, never repeats, dismissible); unit-tested only |
-| Tray only, no taskbar button, no throttling | **new**; tray menu: status, restart, open logs, exit |
-| No chat spam; rotating logs | **new**: chat is silent unless `/ev trace on`; logs rotate; the build id is on the first line |
+| Tray only, no taskbar button, no throttling | **new**; tray menu: status, restart, exit |
+| No chat spam, no logs | chat is silent; nothing is logged to disk; the tray menu names the build |
 | Own mic icon states (ready, talking, muted, deafened, disconnected, unavailable) | exists, extended; click opens the panel |
 | Other players' icon right of the nameplate: `vol_low`, `vol_mid`, `vol_high` | **new** mapping, see below |
 | Loud speech extends range | exists (raised voice), see below |
@@ -58,7 +58,7 @@ eases down to nothing inside 10 yd of the speaker, and the range never exceeds t
 Setup asks nothing. It finds the game (it opens a folder chooser only when it cannot), waits for an open game to close, copies the program to `%LOCALAPPDATA%\Programs\EqVoice`, the addon and
 the extension into the game, writes a manifest and registers Settings > Apps. An upgrade keeps the settings, and takes away the start-with-Windows entry and the Start-menu shortcuts of 1.0.
 `--silent --game <folder>` does it without a window (EqUpdater); the exit code is 0 done, 1 failed, 2 the game is open, 3 no game folder, 4 not allowed to write.
-`EqVoice.exe --uninstall` removes the addon, the extension, the bridge files and the registry entries, asks whether to keep settings and logs, and deletes its own folder. `--quiet` asks nothing and
+`EqVoice.exe --uninstall` removes the addon, the extension, the bridge files and the registry entries, asks whether to keep the settings, and deletes its own folder. `--quiet` asks nothing and
 keeps the settings; `--keep-folder` leaves the folder to the caller.
 
 Scratch-test switches: `EQVOICE_SETUP_SILENT`, `_ROOT`, `_WOW`, `_REGBASE`, `_NO_REGISTRY`, `_NO_SHORTCUTS`, `_DATA`.
@@ -207,7 +207,7 @@ If this build holds up in play it becomes 1.0.
 
 Borrowed from Simple Voice Chat's proximity voice (not its groups): **whispering** (hold a key you choose, Whisper in the panel; you are heard as if twice as far
 away, so the range halves), **RNNoise noise suppression** (a neural network in an audio worklet, `ui/rnnoise-worklet.js`, in front of the keyboard filter;
-on by default, "Noise Suppression" in the panel; if it cannot load the microphone is sent without it and the app logs why), and a **natural volume curve**
+on by default, "Noise Suppression" in the panel; if it cannot load the microphone is sent without it and the app page says why), and a **natural volume curve**
 (100% to 5 yd, 50% at 20, 15% at 40, a shout 10% at 70; see doc 11). OpenAL's 3D sound is what the engine's HRTF panner already does.
 
 **Direction now learns the axes.** `UnitPosition` answers in a different order on different clients (SuperWoW north, west; ClassicAPI y, x), so the addon learns the

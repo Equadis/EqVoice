@@ -88,11 +88,11 @@ def overrides(args) -> dict:
 async def amain(args) -> int:
     home = args.home or default_home()
     cfg = Config.load(home, overrides(args))
-    setup_logging(home, cfg.log_level)
+    setup_logging(cfg.log_level)
     if args.netcheck:
         from . import netcheck
         return await asyncio.get_running_loop().run_in_executor(
-            None, lambda: netcheck.run(cfg.signalling_url, cfg.join_code, args.show_ips, Path(home) / "logs" / "netcheck.txt"))
+            None, lambda: netcheck.run(cfg.signalling_url, cfg.join_code, args.show_ips))
     app = App(cfg, headless=args.headless, fake_media=args.fake_media, mute_audio=args.mute_audio,
               launch_browser=not args.no_browser)
     url = await app.start()

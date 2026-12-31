@@ -167,7 +167,7 @@ class App:
                  launch_browser: Optional[bool] = None, fake_media: bool = False, mute_audio: bool = False,
                  clock=time.monotonic, quit_on_window_close: bool = False):
         self.cfg, self.clock = cfg, clock
-        ensure_logging(cfg.home, cfg.log_level)
+        ensure_logging(cfg.log_level)
         self.headless, self.fake_media, self.mute_audio = headless, fake_media, mute_audio
         self.quit_on_window_close = quit_on_window_close         # EqVoice.exe: closing the window quits the program
         self.window_grace_s = 8.0                                # a reload or a crash that comes back within this is not a quit
@@ -190,7 +190,6 @@ class App:
         self._engine_idle_since: Optional[float] = None
         self._engine_stopping = False
         self._told_out_of_date = False
-        self.report_note = None                         # (file name, until): the log zip just saved, told to the game for a while
         self._status_args = None                        # the last full status written: what the fast meter rewrite starts from
         self.notify_user: Optional[Callable[[str, str], None]] = None      # the tray's balloon, when there is a tray
         self.launch_browser = cfg.ui.open_browser if launch_browser is None else launch_browser
@@ -736,14 +735,7 @@ class App:
                 "cald": int(bool(a.get("calibrated", False))),
                 "din": self._device_index("inputs"), "dout": self._device_index("outputs"),
                 "lvl": int(round(max(0.0, min(1.0, float(self.mic.get("level") or 0.0))) * 100)) if self._watching_level() else 0,
-                **self._gate_meter(), **self._report_field()}
-
-    def _report_field(self) -> dict:
-        """``rpt``: the name of the log zip just saved, for the game to say so (about twenty-five seconds)."""
-        n = self.report_note
-        if n and self.clock() < n[1]:
-            return {"rpt": n[0]}
-        return {}
+                **self._gate_meter()}
 
     def _gate_meter(self) -> dict:
         """What the panel's one bar draws, only while a meter is on screen: ``gl`` the level in dB of the very signal the noise gate judges (the
@@ -902,8 +894,6 @@ class App:
                 msg = self._device_command("inputs" if cmd == "micdev" else "outputs", arg)
             elif cmd == "watch":
                 self.level_watch_until = self.clock() + 3.0 if arg == "1" else -100.0
-            elif cmd == "report":                                               # the panel's "Save logs" button
-                asyncio.ensure_future(self._save_report())
             self.ui_commands += 1
             trace("ingame_command", id=cid, command=cmd, argument=arg, applied=msg is not None)
             if msg is not None:
@@ -1365,33 +1355,16 @@ class App:
     async def _run_netcheck(self) -> None:
         """The window's "Check my connection": the same check as --netcheck, answered in the window."""
         from . import netcheck
-        out = Path(self.cfg.home) / "logs" / "netcheck.txt"
+        lines: list = []
         self._tell_pages({"t": "report", "kind": "netcheck", "text": "Checking your connection (about 10 seconds)..."})
         try:
             await asyncio.get_running_loop().run_in_executor(
-                None, lambda: netcheck.run(self.cfg.signalling_url, self.cfg.join_code, False, out))
-            text = out.read_text(encoding="utf-8", errors="replace")
+                None, lambda: netcheck.run(self.cfg.signalling_url, self.cfg.join_code, False, lines.append))
+            text = "\n".join(lines)
         except Exception as e:                                                  # noqa: BLE001
             log.exception("connection check failed")
             text = "The check could not run: %s" % e
         self._tell_pages({"t": "report", "kind": "netcheck", "text": text})
-
-    async def _save_report(self) -> None:
-        """The window's "Save report": a zip of logs on the Desktop, shown in Explorer."""
-        from . import installer
-        try:
-            path = await asyncio.get_running_loop().run_in_executor(None, installer.make_report, self.cfg)
-            text = "Saved: %s\nSend that one file to whoever asked for it." % path
-            self.report_note = (Path(path).name, self.clock() + 25.0)
-            if self.notify_user is not None:
-                self.notify_user("EqVoice", "Saved %s. Drag that file into your Discord chat." % Path(path).name)
-            if sys.platform == "win32" and not self.headless:
-                import subprocess
-                subprocess.Popen(["explorer", "/select,", str(path)])
-        except Exception as e:                                                  # noqa: BLE001
-            log.exception("report failed")
-            text = "Could not save the report: %s" % e
-        self._tell_pages({"t": "report", "kind": "zip", "text": text})
 
     def _elect_media_page(self) -> None:
         owner = next((p for p in self.pages if p.media), None)
@@ -1632,8 +1605,6 @@ class App:
             self.media({"cmd": "bitrate", "value": self._bitrate_kbps()})
         elif cmd == "netcheck":
             asyncio.ensure_future(self._run_netcheck())
-        elif cmd == "save_report":
-            asyncio.ensure_future(self._save_report())
         elif cmd == "quit":
             log.info("quit requested from the UI")
             self._quit.set()
@@ -1686,7 +1657,7 @@ class App:
             return
         profile = self.cfg.home / "browser-profile"
         target = url + ("&role=" + role if role else "")
-        stale = await asyncio.get_running_loop().run_in_executor(None, browser.kill_profile, profile) if fresh else 0
+        stale = await asyncio.get_running_loop().run_in_executor(None, browser.stop_profile, profile) if fresh else 0
         if stale:
             log.warning("stopped %d leftover browser process(es) holding %s: a new window would have joined them "
                         "(with their old fake-microphone / muted-output flags)", stale, profile)
@@ -1773,7 +1744,7 @@ class App:
             proc, self._proc = self._proc, None
             if proc is not None and proc.poll() is None:
                 proc.terminate()
-            await asyncio.get_running_loop().run_in_executor(None, browser.kill_profile, self.cfg.home / "browser-profile")
+            await asyncio.get_running_loop().run_in_executor(None, browser.stop_profile, self.cfg.home / "browser-profile")
         finally:
             self._engine_stopping = False
         for p in list(self.pages):
@@ -1809,7 +1780,7 @@ class App:
             proc, self._proc = self._proc, None
             if proc is not None and proc.poll() is None:
                 proc.terminate()
-            await asyncio.get_running_loop().run_in_executor(None, browser.kill_profile, self.cfg.home / "browser-profile")
+            await asyncio.get_running_loop().run_in_executor(None, browser.stop_profile, self.cfg.home / "browser-profile")
         finally:
             self._engine_stopping = False
             self._engine_started_at = -100.0
@@ -1870,7 +1841,7 @@ class App:
         if self._proc is not None:
             if self._proc.poll() is None:
                 self._proc.terminate()
-            browser.kill_profile(self.cfg.home / "browser-profile")      # its helper processes, and any that got detached
+            browser.stop_profile(self.cfg.home / "browser-profile")      # its helper processes, and any that got detached
         try:
             self.cfg.save()
         except OSError:

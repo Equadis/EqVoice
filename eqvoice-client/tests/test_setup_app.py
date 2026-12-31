@@ -111,6 +111,8 @@ def test_an_upgrade_keeps_the_settings_stops_the_old_program_and_replaces_it(wor
     do_install(w)
     (w["install"] / "gone-in-the-new-version.txt").write_text("x")
     (w["data"] / "config.json").write_text(json.dumps({"audio": {"mode": "ptt"}, "bridge": {"wow_dir": "old"}}), encoding="utf-8")
+    (w["data"] / "logs").mkdir(exist_ok=True)
+    (w["data"] / "logs" / "eqvoice.log.2").write_text("1.0 wrote this", encoding="utf-8")
     (w["payload"] / "EqVoice.exe").write_bytes(b"MZ build-two")
     stopped = []
     rep = do_install(w, stop=lambda d: stopped.append(d) or 1)
@@ -120,6 +122,7 @@ def test_an_upgrade_keeps_the_settings_stops_the_old_program_and_replaces_it(wor
     assert not (w["install"] / "gone-in-the-new-version.txt").exists(), "and nothing of the old one"
     cfg = json.loads((w["data"] / "config.json").read_text(encoding="utf-8"))
     assert cfg["audio"]["mode"] == "ptt", "the player's settings are kept"
+    assert not (w["data"] / "logs").exists(), "the logs of the old version are not"
     assert cfg["bridge"]["wow_dir"] == str(w["wow"]), "and the game folder is brought up to date"
 
 
@@ -171,8 +174,11 @@ def test_uninstall_takes_everything_away_and_keeps_or_deletes_the_settings_as_as
     (w["wow"] / "CustomData" / "eqvoice-Me.txt").write_text("x", encoding="utf-8")
     (w["wow"] / "CustomData" / "eqvoice-st-Me.txt").write_text("x", encoding="utf-8")
     (w["wow"] / "CustomData" / "other-addon.txt").write_text("keep me", encoding="utf-8")
-    (w["data"] / "logs").mkdir(parents=True, exist_ok=True)
+    for d in ("logs", "browser-profile/Default/Cache", "browser-profile/Default"):
+        (w["data"] / d).mkdir(parents=True, exist_ok=True)
     (w["data"] / "logs" / "eqvoice.log").write_text("log", encoding="utf-8")
+    (w["data"] / "browser-profile" / "Default" / "Cache" / "data_0").write_text("cache", encoding="utf-8")
+    (w["data"] / "browser-profile" / "Default" / "Preferences").write_text("{}", encoding="utf-8")
     done = setup_app.uninstall(w["install"], keep_data=True, uninstall_root=w["uninst"], run_root=w["run"], menu_dir=w["menu"], data_dir=w["data"],
                                stop=lambda d: 0)
     assert not (w["wow"] / "Interface" / "AddOns" / "EqVoice").exists(), "the addon is out of the game"
@@ -185,7 +191,8 @@ def test_uninstall_takes_everything_away_and_keeps_or_deletes_the_settings_as_as
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, root) as k:
                 if name:
                     winreg.QueryValueEx(k, name)
-    assert (w["data"] / "logs" / "eqvoice.log").exists(), "the settings and logs are kept when asked"
+    assert (w["data"] / "config.json").exists() and (w["data"] / "browser-profile" / "Default" / "Preferences").exists(), "the settings are kept when asked"
+    assert not (w["data"] / "logs").exists() and not (w["data"] / "browser-profile" / "Default" / "Cache").exists(), "old logs and caches are not settings"
     assert "program removed" in done
     do_install(w)
     setup_app.uninstall(w["install"], keep_data=False, uninstall_root=w["uninst"], run_root=w["run"], menu_dir=w["menu"], data_dir=w["data"], stop=lambda d: 0)

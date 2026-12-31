@@ -113,7 +113,7 @@ In (built and tested):
    rules, status and diagnostic commands, the group harness (off by default).
 2. Client: config, device selection, microphone, push-to-talk (global key and button), open mic, mute, deafen,
    per-peer volume, signalling with reconnects, identity per game login, roster file writer, per-peer state
-   machine with distance volume, WebRTC audio, fades, metrics panel, logs, diagnostics export, simulation.
+   machine with distance volume, WebRTC audio, fades, metrics panel, diagnostics copy, simulation.
 3. Hub: presence, realm rosters, mutual proximity, relay, limits, expiry, no media. Python and Cloudflare.
 4. Simulation: a pretend game that speaks the real file formats, a shared world file, and a simulator panel.
 

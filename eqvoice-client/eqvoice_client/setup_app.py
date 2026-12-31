@@ -9,13 +9,14 @@
   4. registers the program in Settings > Apps, so it can be uninstalled
 
 Nothing is set to start with Windows, and an entry that an older EqVoice left there is removed. EqVoice.dll starts the program when the game starts, and
-the program ends when the game does. An upgrade keeps the player's settings and logs.
+the program ends when the game does. An upgrade keeps the player's settings and deletes the logs
+of earlier versions. Setup itself writes no log.
 
 ``--silent --game <folder>`` is how EqUpdater runs it: no window, and the exit code says how it went (EXIT_*). ``EQVOICE_SETUP_*`` environment variables
 point the exe's own test at scratch folders.
 
 ``EqVoice.exe --uninstall`` (what Settings > Apps runs) takes it all away again: the program, the addon, the extension, the bridge files in the game's
-CustomData, the registry entries; it asks whether to keep the settings and logs. ``--quiet`` asks nothing and keeps them.
+CustomData, the registry entries; it asks whether to keep the settings. ``--quiet`` asks nothing and keeps them.
 
 The functions take every path and registry location as an argument so that the tests can run the whole thing in a scratch folder and a scratch registry
 key without touching the real ones.
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import Callable, List, Optional
 
 from . import __version__, browser, installer, procs
+from .config import remove_old_logs
 
 log = logging.getLogger("eqvoice.setup")
 
@@ -261,6 +263,12 @@ class InstallReport:
                          + (["the old start-with-Windows entry removed"] if self.autostart_removed else []) + self.warnings)
 
 
+def tidy_data(data: Path) -> None:
+    """Give back the disk space EqVoice does not need: the logs earlier versions wrote and the hidden browser's caches. The settings stay."""
+    remove_old_logs(data)
+    browser.trim_home(data)
+
+
 def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[Path] = None, extension_src: Optional[Path] = None,
             hub_txt: Optional[Path] = None, uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT, menu_dir: Optional[Path] = None,
             data_dir: Optional[Path] = None, registry: bool = True, stop: Callable[[Path], int] = stop_running,
@@ -283,6 +291,7 @@ def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[
         _put_program(payload, install_dir, extra)
     except OSError as e:
         raise SetupError("EqVoice could not be copied to %s: %s." % (install_dir, e.strerror or e), EXIT_DENIED if isinstance(e, PermissionError) else EXIT_FAILED) from e
+    tidy_data(Path(rep.manifest.data_dir))
     try:
         step(0.65, "Adding it to the game…")
         rep.extension = installer.install_extension(wow, extension_src)
@@ -365,7 +374,9 @@ def uninstall(install_dir: Path, *, keep_data: bool = True, uninstall_root: str 
     data = Path(data_dir) if data_dir is not None else (Path(m.data_dir) if m and m.data_dir else default_data_dir())
     if not keep_data and data.exists():
         shutil.rmtree(data, ignore_errors=True)
-        done.append("settings and logs removed")
+        done.append("settings removed")
+    else:
+        tidy_data(data)
     if delete_install_dir and m is not None:
         shutil.rmtree(install_dir, ignore_errors=True)
         if install_dir.exists():
@@ -463,7 +474,7 @@ def run_uninstall(argv: Optional[list] = None) -> int:
     reg_base = os.environ.get("EQVOICE_SETUP_REGBASE")
     if not quiet and not installer.ask_yes_no(TITLE, "Remove %s from this PC?\n\nThe addon is taken out of your game and the program stops." % BUILD_LABEL):
         return EXIT_OK
-    keep = quiet or installer.ask_yes_no(TITLE, "Keep your EqVoice settings and logs?\n\nChoose No to delete them too.")
+    keep = quiet or installer.ask_yes_no(TITLE, "Keep your EqVoice settings?\n\nChoose No to delete them too.")
     try:
         done = uninstall(root, keep_data=keep, uninstall_root=(reg_base + r"\Uninstall") if reg_base else UNINSTALL_ROOT,
                          run_root=(reg_base + r"\Run") if reg_base else RUN_ROOT, delete_install_dir="--keep-folder" not in argv,

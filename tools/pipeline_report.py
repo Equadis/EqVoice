@@ -1,9 +1,10 @@
 """Which boundary of the EqVoice pipeline was the last one reached? Reads the TRACE lines every component writes.
 
-    python tools/pipeline_report.py --client Alice=D:\\path\\to\\home-a --client Bobby=D:\\path\\to\\home-b --hub hub.log
-    python tools/pipeline_report.py --client D:\\path\\to\\home          (one client: the steps that need a second player say so)
+    python tools/pipeline_report.py --client Alice=client-Alice.out --client Bobby=client-Bobby.out --hub hub.log
+    python tools/pipeline_report.py --client client-Alice.out          (one client: the steps that need a second player say so)
 
-A client argument is a home folder (its logs\\eqvoice.log is read) or a log file; only the part after the last
+A client argument is a file with what ``python -m eqvoice_client`` printed (the program itself keeps no log: redirect
+its output, as tools/realtest.py does); only the part after the last
 "TRACE desktop start" line is used. The hub log is the output of ``wrangler dev --var TRACE:1`` or of
 ``python -m eqvoice_signalling --trace``. The addon's lines arrive through the bridge file and are logged by the
 desktop client, so no game files are needed.
@@ -80,11 +81,8 @@ def parse(text: str, since_start: bool = True) -> list:
 
 
 def read_log(path: Path) -> str:
-    p = Path(path)
-    if p.is_dir():
-        p = p / "logs" / ("eqvoice.log" if (p / "logs" / "eqvoice.log").exists() or not (p / "logs" / "octovoice.log").exists() else "octovoice.log")
     try:
-        return p.read_text(encoding="utf-8", errors="replace")
+        return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 
@@ -175,7 +173,7 @@ def evaluate(clients: list, hub: list, test_names: Optional[list] = None) -> lis
     two = B is not None
     steps = [
         Step(1, "Hub running and narrating", hint="start it with `python tools/realtest.py hub`; check the port 8787 is free and the hub log exists"),
-        Step(2, "Desktop clients running", hint="`python tools/realtest.py client ...`; read the client's logs\\eqvoice.log"),
+        Step(2, "Desktop clients running", hint="`python tools/realtest.py client ...`; read the client's output"),
         Step(3, "WoW is writing frames the desktop reads", hint="the game must be at the world (not the login screen) with the EqVoice addon enabled; `/ev status` "
                                                                  "shows `bridge file on`; check --wow-dir points at the folder with WoW.exe and that CustomData\\eqvoice*.txt changes"),
         Step(4, "Each desktop gets its own identity from WoW", hint="the character comes from the frame, never typed; if missing, step 3 is the problem; two clients must be two different characters"),

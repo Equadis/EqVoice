@@ -443,25 +443,18 @@ do
 	eq(P.error, nil, "no drawing error")
 end
 
--- ===================================================================== save the logs from the panel
-sec("voice ui: the Export Logs button asks the app for the zip and the game says where it is")
+-- ===================================================================== nothing is logged
+sec("voice ui: no log export in the panel, and what earlier versions logged into the saved settings is cleared")
 do
 	local OV = login()
-	local P = OV.Panel
 	put(OV, 1)
 	Stub.Click(EqVoiceIndicator, "LeftButton")
-	local f = EqVoicePanel
-	eq(f.bReport.text, "Export Logs", "there is a button for it")
-	eq(f.bReport.enabled, true, "it works while the app runs")
-	Stub.Click(f.bReport); Stub.Advance(0.25)
-	eq(lastSent(OV), "report 1", "it asks the app to make the zip")
-	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok boost=normal gate=auto gdb=-48 rpt=EqVoice-logs-20261108-101010.zip" })
-	check(string.find(f.hint.text, "EqVoice-logs-20261108-101010.zip", 1, true), "the panel names the file the app saved: " .. f.hint.text)
-	put(OV, 3, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok boost=normal gate=auto gdb=-48" })
-	check(not string.find(f.hint.text, "EqVoice-logs", 1, true), "and stops saying so when the app stops (about twenty-five seconds)")
-	Stub.Advance(10)
-	eq(f.bReport.enabled, false, "no app: the button is off")
-	eq(P.error, nil, "no drawing error")
+	check(EqVoicePanel.bReport == nil and getglobal("EqVoicePanelReport") == nil, "no Export Logs button")
+	EqVoiceDB.log, EqVoiceDB.lastStats, EqVoiceDB.saycal, EqVoiceDB.debug = { "a line" }, { n = 1 }, { samples = {} }, true
+	EqVoiceDB.radius = 321
+	OV.InitDB()
+	check(EqVoiceDB.log == nil and EqVoiceDB.lastStats == nil and EqVoiceDB.saycal == nil and EqVoiceDB.debug == nil, "the old logs are gone")
+	eq(EqVoiceDB.radius, 321, "the settings are not")
 end
 
 -- ===================================================================== 0.4: direction, overhead icons, deafens, the test, names
@@ -837,8 +830,7 @@ do
 	Stub.Click(EqVoiceIndicator, "LeftButton")
 	local f = EqVoicePanel
 	check(EqVoiceSetup == nil, "no overlay until the setup runs")
-	eq(f.hint.text, "", "no tip line: no small grey text on the main page")
-	eq(f.nearHint.text, "", "and no \"click a name\"")
+	eq(f.nearHint.text, "", "no \"click a name\"")
 	-- the button starts it, and the first step is on screen at once (before the app has answered)
 	Stub.Click(f.bSetup)
 	eq(lastSent(OV), "calibrate 1", "the button asks the app to start")
@@ -867,7 +859,6 @@ do
 	eq(o.shown, false, "and the overlay is gone at once")
 	put(OV, 7, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok boost=normal gate=manual gdb=-58 ing=85 cal=idle calt=0 calq=- cald=1" })
 	eq(o.shown, false, "it stays gone")
-	check(not string.find(f.hint.text, "Tip:", 1, true), "and the nudge is gone for a player who has done it")
 
 	-- started from the desktop window: the overlay shows in the game too, and a run where nobody talked says so
 	put(OV, 8, { fields = BASE .. " cal=quiet calt=4 calq=- cald=0" })
@@ -1620,7 +1611,7 @@ do
 	Stub.Click(EqVoiceIndicator, "LeftButton")
 	local m = EqVoicePanel
 	Stub.Advance(1)
-	eq(m.hint.text, "", "no tip"); eq(m.nearHint.text, "", "no \"click a name\""); eq(m.gateNote.text, "", "no note under the sensitivity bar")
+	eq(m.nearHint.text, "", "no \"click a name\""); eq(m.gateNote.text, "", "no note under the sensitivity bar")
 	-- the setup pages
 	local W = OV.Wizard
 	W.Show(1)

@@ -3,8 +3,9 @@
     TRACE desktop <event> key=value key="value with spaces" ...
     TRACE addon <the addon's own words, as it sent them through the bridge file>
 
-The lines go to the ordinary log (``<home>/logs/eqvoice.log``, the console and the UI's log view), so a failed
+The lines go to the console (when the program was started from one) and to the developer page's log view, so a failed
 run can be read top to bottom, and ``tools/pipeline_report.py`` can say which boundary was the last one reached.
+Nothing is written to disk: a developer tool that wants a file captures the console output of the client it starts.
 """
 from __future__ import annotations
 

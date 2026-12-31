@@ -114,10 +114,9 @@ def test_a_skipped_step_is_a_fail_not_just_not_yet():
 
 
 def test_render_and_exit_code(tmp_path, capsys):
-    log = tmp_path / "logs"
-    log.mkdir()
-    (log / "eqvoice.log").write_text("\n".join(healthy_start("Alice")), encoding="utf-8")
-    rc = pr.main(["--client", str(tmp_path)])
+    out = tmp_path / "client-Alice.out"
+    out.write_text("\n".join(healthy_start("Alice")), encoding="utf-8")
+    rc = pr.main(["--client", str(out)])
     out = capsys.readouterr().out
     assert rc == 1 and "FIRST BOUNDARY NOT REACHED" in out and " 1  PASS" in out
 
@@ -180,30 +179,6 @@ def test_a_client_started_after_the_games_still_proves_steps_7_and_8():
     w = line("desktop", "inbound_written", path="x", seq=5, character="Alice", total=1, names="Bobby")
     steps = pr.evaluate(two_clients([w], [w.replace("Alice", "Bobby").replace("names=Bobby", "names=Alice")]), [])
     assert steps[6].status != pr.PASS
-
-
-def test_a_friends_send_logs_zip_joins_the_checklist(tmp_path):
-    """Two-PC test: my side is a local client and the hub log; the friend's side arrives as the zip SEND-LOGS.bat made."""
-    import zipfile
-    import realtest
-    up = lambda other: line("desktop", "webrtc", name=other, ice="connected", connection="connected")    # noqa: E731
-    mine = client("Alice", healthy_start("Alice", other="Bobby") + [up("Bobby"), line("desktop", "webrtc_path", name="Bobby", path="direct-nat")])
-    theirs = healthy_start("Bobby", other="Alice") + [up("Alice")]
-    z = tmp_path / "EqVoice-logs-1.zip"
-    with zipfile.ZipFile(z, "w") as zf:
-        zf.writestr("logs/eqvoice.log.1", "\n".join(theirs[:2]))               # rotated part: older lines
-        zf.writestr("logs/eqvoice.log", "\n".join(theirs[2:]))
-        zf.writestr("system.txt", "time: now")
-    friend = realtest.friend_client(z)
-    friend_dir = tmp_path / "unzipped" / "logs"
-    friend_dir.mkdir(parents=True)
-    (friend_dir / "eqvoice.log").write_text("\n".join(theirs), encoding="utf-8")
-    hub = pr.parse("\n".join([line("hub", "registered", character="Alice"), line("hub", "registered", character="Bobby"),
-                              line("hub", "link_up", a="Alice", b="Bobby", distance=12)]), since_start=False)
-    for fr in (friend, realtest.friend_client(tmp_path / "unzipped")):
-        steps = pr.evaluate([mine, fr], hub)
-        assert steps[3].status == pr.PASS and "Bobby" in steps[3].evidence, steps[3].evidence
-        assert steps[5].status == pr.PASS and steps[11].status == pr.PASS and steps[12].status == pr.PASS
 
 
 def test_the_webrtc_block_names_how_every_call_was_carried():

@@ -182,7 +182,6 @@ function Panel.Model(now)
 	m.micName = (m.din > 0 and m.devIn[m.din]) or Panel.DefaultName(m.defIn)
 	m.spkName = (m.dout > 0 and m.devOut[m.dout]) or Panel.DefaultName(m.defOut)
 	m.lvl  = tonumber(f.lvl) or 0                                                    -- the microphone's level, 0..100, while a meter is showing
-	m.rpt = f.rpt                                                                    -- the name of the log zip the app has just saved (for twenty-odd seconds)
 	m.loud = (m.voice >= 3)                                                          -- your voice is loud enough to carry at yell distance
 	m.glive = tonumber(f.gl)                                                         -- dB of the signal the gate judges (while a meter is showing), nil if the app does not say
 	m.gthr  = tonumber(f.gt)                                                         -- the bar the gate holds it against now (the room-following bar in auto)
@@ -1430,8 +1429,6 @@ function Panel.Build()
 	f.nobody = newText(f, "GameFontHighlightSmall", 24, -536, 432, 14)
 	f.nobody2 = newText(f, "GameFontDisableSmall", 24, -554, 432, 12)
 	f.muteNote = newText(f, "GameFontDisableSmall", 24, -616, 432, 12)
-	f.hint = newText(f, "GameFontDisableSmall", 24, -614, 300, 12)
-	f.bReport = newButton(f, "EqVoicePanelReport", "Export Logs", 100, 356, -611, function() Panel.Command("report", "1") end, 17)
 
 	if UISpecialFrames then table.insert(UISpecialFrames, "EqVoicePanel") end
 	f:SetScript("OnShow", function() Panel.dirty = true end)
@@ -1974,7 +1971,7 @@ local function applyModel(f, m)
 	buttonText(f.bMicDev, short(m.micName))
 	buttonText(f.bSpkDev, short(m.spkName))
 	setSelected(f.bOverhead, Panel.OverheadOn())
-	local list = { f.bOpen, f.bPtt, f.bMute, f.bDeaf, f.bKey, f.bSetup, f.bGManual, f.bGAuto, f.bGOff, f.bMicDev, f.bSpkDev, f.bReport, f.bTestMic, f.bDenoise }
+	local list = { f.bOpen, f.bPtt, f.bMute, f.bDeaf, f.bKey, f.bSetup, f.bGManual, f.bGAuto, f.bGOff, f.bMicDev, f.bSpkDev, f.bTestMic, f.bDenoise }
 	for i = 1, table.getn(list) do setEnabled(list[i], m.alive) end
 	for mode, b in pairs(f.bSpatial) do setEnabled(b, m.alive) end
 	f.sIn.Enable(m.alive); f.sVol.Enable(m.alive)
@@ -2015,12 +2012,6 @@ local function applyModel(f, m)
 	end
 	buttonText(f.bBlock, m.nmuted > 0 and string.format("Blocklist (%d)", m.nmuted) or "Blocklist")
 	f.muteNote:SetText("")
-	if m.rpt then
-		f.hint:SetText("Saved " .. m.rpt .. ". Drag it into your chat.")
-		setColor(f.hint, PC.ok)
-	else
-		f.hint:SetText("")                                                         -- no tips or notes: only the "log saved" message uses this line
-	end
 end
 
 -- The indicator: a small rounded button in the panel's own theme (deep navy, a ring and a microphone in the colour of the state): green = live,

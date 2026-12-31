@@ -36,8 +36,8 @@ cutoff: the distance below which `/say` was delivered and above which it was not
    default configuration (`config.py`), or set it for one player with `--say-radius NN`, or `proximity.say_radius` in `config.json`.
 
 If the two characters are on different factions, the other side's `/say` arrives in their language (garbled): the analyzer matches it
-to the sent line by time instead of by number. If they are on different PCs, send the logs (the window's **Save report** button, or the `logs` folder of each client
-home) and pass them with `--log A=path --log B=path`.
+to the sent line by time instead of by number. If they are on different PCs, catch what each client prints
+(`python -m eqvoice_client ... > A.out 2>&1`) and pass the files with `--log A=A.out --log B=B.out`.
 
 ## Reading the result
 

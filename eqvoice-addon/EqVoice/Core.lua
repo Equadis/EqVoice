@@ -46,6 +46,7 @@ function OV.InitDB()
 	for k, v in pairs(OV.defaults) do
 		if EqVoiceDB[k] == nil then EqVoiceDB[k] = v end
 	end
+	for _, k in ipairs({ "log", "lastStats", "saycal", "chatTrace", "debug" }) do EqVoiceDB[k] = nil end   -- what earlier versions logged into the saved settings
 	if type(EqVoiceDB.ui) ~= "table" then EqVoiceDB.ui = {} end       -- the panel: window positions, indicator on/off
 	OV.db = EqVoiceDB
 	if not OV.db.opticalChosen then OV.db.optical = false end              -- an earlier version drew the block by default: only /ev bridge optical|both brings it back

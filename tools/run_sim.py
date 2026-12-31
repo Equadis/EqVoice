@@ -42,7 +42,7 @@ def main() -> int:
     ap.add_argument("--fake-media", action="store_true")
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--demo", action="store_true", help="walk Bobby towards Alice and away again, forever")
-    ap.add_argument("--home", type=Path, default=None, help="where the two clients keep config and logs (default: a temp folder)")
+    ap.add_argument("--home", type=Path, default=None, help="where the two clients keep their settings (default: a temp folder)")
     ap.add_argument("--hub", default=None, metavar="URL", help="an already running hub (ws:// or wss:// URL); none is started")
     ap.add_argument("--signalling-port", type=int, default=8788)
     ap.add_argument("--ui-port", type=int, default=17441, help="first client's UI port; the second uses +1")
@@ -78,7 +78,7 @@ def main() -> int:
               ROOT / "eqvoice-client", "client-" + name.lower())
         print("%s UI: http://127.0.0.1:%d/?token=sim%d" % (name, port, i), flush=True)
     print("world file: %s" % world_path, flush=True)
-    print("running; Ctrl+C to stop. logs in", home, flush=True)
+    print("running; Ctrl+C to stop. settings in", home, flush=True)
     t0 = time.time()
     step = 0
     try:

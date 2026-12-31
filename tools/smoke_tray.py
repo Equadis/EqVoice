@@ -126,14 +126,11 @@ user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 
 
-def find_port(home: Path) -> int:
-    """The port the exe chose (it takes any free one): its log says so on the line that names the window."""
+def find_port(out: Path) -> int:
+    """The port the exe chose (it takes any free one): it says so on the line that names the window."""
     import re
-    for log in sorted((home / "logs").glob("eqvoice.log*")):
-        m = re.search(r"EqVoice window: http://127\.0\.0\.1:(\d+)/", log.read_text(encoding="utf-8", errors="replace"))
-        if m:
-            return int(m.group(1))
-    return 0
+    m = re.search(r"EqVoice window: http://127\.0\.0\.1:(\d+)/", out.read_text(encoding="utf-8", errors="replace"))
+    return int(m.group(1)) if m else 0
 
 
 def diag(port: int, token: str) -> dict:
@@ -170,7 +167,7 @@ def main(argv: list) -> int:
     problems = []
     root = Path(tempfile.mkdtemp(prefix="eqvoice-tray-smoke-"))
     prog, home, game = root / "prog", root / "home", root / "Game"
-    for d in (prog, home / "logs", game / "CustomData"):
+    for d in (prog, home, game / "CustomData"):
         d.mkdir(parents=True)
     (game / "WoW.exe").write_bytes(b"MZ")
     (game / "ClassicAPI.dll").write_bytes(b"MZ")
@@ -192,7 +189,8 @@ def main(argv: list) -> int:
             problems.append("the exe's own icon is not the tentacle (%d magenta of %d)" % (mag, drawn))
         user32.DestroyIcon(big.value or small.value)
 
-    proc = subprocess.Popen([str(prog / exe.name)], cwd=str(prog), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(root / "out.txt", "wb") as sink:
+        proc = subprocess.Popen([str(prog / exe.name)], cwd=str(prog), env=env, stdout=sink, stderr=subprocess.STDOUT)
     profile = home / "browser-profile"
     try:
         # 2. started: a tray icon, a voice engine, and nothing on the screen
@@ -232,7 +230,7 @@ def main(argv: list) -> int:
             problems.append("a real EqVoice window is on the screen although nobody asked for one")
 
         # 3. the engine is the page the app talks to, and a hidden page is not a slowed-down page
-        port = wait(lambda: find_port(home), 30)
+        port = wait(lambda: find_port(root / "out.txt"), 30)
         print("the app's port (from its log):", port)
         if not port:
             problems.append("the exe's log never named the window's address")

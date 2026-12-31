@@ -1,12 +1,9 @@
-"""One-click setup: finding the game, installing the addon, the server address, and the support report."""
-import json
-import zipfile
+"""One-click setup: finding the game, installing the addon, and the server address."""
 from pathlib import Path
 
 import pytest
 
 from eqvoice_client import installer
-from eqvoice_client.config import Config
 
 ADDON = Path(__file__).resolve().parents[2] / "eqvoice-addon" / "EqVoice"
 
@@ -234,37 +231,6 @@ def test_a_game_without_character_folders_has_nothing_to_switch(tmp_path, monkey
     assert r.turned_on == [] and r.still_off == [] and installer.addon_off_for(wow) == []
 
 
-# ------------------------------------------------------------------------ report
-
-def test_the_report_has_the_logs_and_never_the_server_code(tmp_path):
-    home, wow = tmp_path / "home", make_game(tmp_path / "Game")
-    (home / "logs").mkdir(parents=True)
-    (home / "logs" / "eqvoice.log").write_text("2026 INFO started\n", encoding="utf-8")
-    sv = wow / "WTF" / "Account" / "ACC" / "SavedVariables"
-    sv.mkdir(parents=True)
-    (sv / "EqVoice.lua").write_text("EqVoiceDB = {}", encoding="utf-8")
-    cfg = Config.load(home, {"join_code": "SECRETCODE", "signalling_url": "wss://voice.example/ws", "bridge": {"wow_dir": str(wow)}})
-    cfg.save()
-    out = installer.make_report(cfg, tmp_path / "out")
-    assert out.parent == tmp_path / "out", "the destination folder is created when it is missing"
-    with zipfile.ZipFile(out) as z:
-        names = z.namelist()
-        assert {"system.txt", "config.json", "logs/eqvoice.log", "addon/ACC-EqVoice.lua"} <= set(names)
-        blob = b"".join(z.read(n) for n in names)
-        assert b"SECRETCODE" not in blob, "the code that lets people into the server is never in a report"
-        assert json.loads(z.read("config.json"))["join_code"] == "***"
-        sysinfo = z.read("system.txt").decode()
-        assert "voice server host: voice.example" in sysinfo and "game folder found: True" in sysinfo and "ClassicAPI.dll: False" in sysinfo
-
-
-def test_the_report_goes_to_the_desktop_when_there_is_one(tmp_path, monkeypatch):
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    (tmp_path / "Desktop").mkdir()
-    cfg = Config.load(tmp_path / "home")
-    out = installer.make_report(cfg)
-    assert out.parent == tmp_path / "Desktop" and out.name.startswith("EqVoice-logs-")
-
-
 # ------------------------------------------------- the product's former name (OctoVoice) is retired, not left beside the new one
 
 def test_the_addon_under_its_old_name_is_taken_away_with_the_files_it_left(tmp_path):
@@ -307,23 +273,6 @@ def test_an_old_character_list_gets_the_new_addon_switched_on(tmp_path, monkeypa
     nue = put_list(wow, "N'Zoth", "Nue", b"BigWigs: enabled\r\nOctoVoice: enabled\r\n")
     assert installer.enable_addon(wow).turned_on == ["Nue (N'Zoth)"]
     assert nue.read_bytes() == b"BigWigs: enabled\r\nOctoVoice: enabled\r\nEqVoice: enabled\r\n", "the new name is added; the old line is left as it was"
-
-
-def test_the_report_carries_what_the_game_and_the_app_last_said_and_stays_small(tmp_path):
-    home, wow = tmp_path / "home", make_game(tmp_path / "Game")
-    (home / "logs").mkdir(parents=True)
-    (home / "logs" / "console.txt").write_bytes(b"x" * (installer.REPORT_FILE_CAP + 50_000))          # a log that has grown too long
-    (wow / "CustomData").mkdir()
-    (wow / "CustomData" / "eqvoice-st-Me.txt").write_text("OVS1 1 2 0000 Me\nS level=ok\n", encoding="utf-8")
-    (wow / "CustomData" / "other-addon.txt").write_text("not ours", encoding="utf-8")
-    cfg = Config.load(home, {"join_code": "SECRETCODE", "bridge": {"wow_dir": str(wow)}})
-    out = installer.make_report(cfg, tmp_path / "out")
-    with zipfile.ZipFile(out) as z:
-        names = set(z.namelist())
-        assert "game/eqvoice-st-Me.txt" in names and "game/other-addon.txt" not in names, "the addon's files, and only those"
-        big = z.read("logs/console.txt")
-        assert len(big) < installer.REPORT_FILE_CAP + 200 and big.startswith(b"[... the start of this file is left out"), "a long log goes in as its newest part"
-    assert out.stat().st_size < 1_000_000, "small enough to drag into a chat"
 
 
 @pytest.fixture

@@ -290,9 +290,13 @@ EqVoice window.
   so one exe serves any test server; the join code is never shown anywhere.
 * **One copy per game window** (see "Two game windows on one PC"); **closing the window does not quit** (the tray's Quit does; without a tray icon, see "Tray only", closing the window
   quits after 8 s as it used to, so that a reload is not a quit); a busy port can never stop it (random port).
-* **Help is in the window**: Diagnostics has **Check my connection** (hub reachable? STUN? what kind of NAT?) and **Save report** (a zip of
-  logs on the Desktop, join code blanked; `realtest.py report --friend` reads it).
-* Errors are message boxes in words; a crash writes `%APPDATA%\EqVoice\logs\crash.txt`.
+* **Help is in the window**: Diagnostics has **Check my connection** (hub reachable? STUN? what kind of NAT?) and **Copy diagnostics** (the state and the
+  last lines from memory, join code blanked, on the clipboard).
+* Errors are message boxes in words. **Nothing is logged to disk**: the program, the DLL, the setup and the addon write no log, and the `logs` folder of an
+  earlier version is deleted at the next start or upgrade. A developer who wants the lines starts `python -m eqvoice_client` or `EqVoice.exe` with its output
+  redirected to a file.
+* **Disk use.** The hidden browser is started without component downloads, sync, extensions, crash dumps and disk cache (`browser.LEAN`), and the caches in its
+  profile (`browser.CACHES`) are deleted whenever it is stopped. Its `Preferences` stay: the ids of the microphone and the speakers depend on them.
 
 Build and check:
 
@@ -316,7 +320,7 @@ must be installed (Windows has Edge). ClassicAPI comes with the OctoWoW client.
 A copy of EqVoice serves one game window. A second double-click does not refuse; it opens a second copy:
 
 * **Slots.** Each running copy holds one of four named Windows mutexes (`Local\EqVoice-single-instance`, `-2` ... `-4`). The first copy keeps the usual data
-  folder; copy N keeps its own, `%APPDATA%\EqVoice\copy-N` (settings, this PC's identity for the voice server, logs, the browser profile), so copies never
+  folder; copy N keeps its own, `%APPDATA%\EqVoice\copy-N` (settings, this PC's identity for the voice server, the browser profile), so copies never
   share a file. A later copy reuses the game folder the first one found, so it does not search again. All four taken: a message says so.
 * **Claims.** A copy started by double-click does not know which game it is for, so it takes the first logged-in character no other copy has
   (`bridge/claims.py`: one named mutex per character, `Local\EqVoice-char-<name>`, gone the instant its copy is, crash included). It reads only that

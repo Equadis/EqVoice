@@ -1,7 +1,7 @@
 """Fit how far ordinary /say carries from the logs of an `/ev say` calibration (addon/Calibrate.lua).
 
     python tools/say_calibrate.py                        the latest realtest run (every client in it)
-    python tools/say_calibrate.py --log Alice=home-a --log Bob=home-b      explicit logs (a home folder or a log file)
+    python tools/say_calibrate.py --log Alice=client-Alice.out --log Bob=client-Bob.out      explicit files (what each client printed)
     python tools/say_calibrate.py --savedvars            no desktop clients were running? read what the addon kept in the game's saved variables
                                                          (written at /reload or logout; D:\\Octowow by default, or give the game folder)
     python tools/say_calibrate.py --apply-default        also write the fitted radius into the client's default config
@@ -310,23 +310,20 @@ def load_logs(items: list) -> list:
         label, sep, path = item.partition("=")
         if not sep:
             label, path = Path(item).name or item, item
-        p = Path(path)
-        if p.is_dir() and (p / "logs").exists() is False and (p / "eqvoice.log").exists():
-            p = p / "eqvoice.log"
-        logs.append(Log(label, pr.parse(pr.read_log(p))))
+        logs.append(Log(label, pr.parse(pr.read_log(Path(path)))))
     return logs
 
 
-def latest_run_homes() -> list:
+def latest_run_logs() -> list:
     runs = Path(r"D:\Octowow\.eco-work\realtest")
     latest = Path((runs / "latest.txt").read_text(encoding="utf-8").strip())
     names = (latest / "clients.txt").read_text(encoding="utf-8").split() if (latest / "clients.txt").exists() else []
-    return ["%s=%s" % (n, runs / ("home-" + n)) for n in dict.fromkeys(names)]
+    return ["%s=%s" % (n, latest / ("client-%s.out" % n)) for n in dict.fromkeys(names)]
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--log", action="append", default=[], metavar="[LABEL=]HOME_OR_LOG")
+    ap.add_argument("--log", action="append", default=[], metavar="[LABEL=]FILE")
     ap.add_argument("--apply-default", action="store_true", help="write the fitted radius into the client's default config")
     ap.add_argument("--history", default=str(HISTORY), metavar="FILE",
                     help="with --savedvars: every pass analysed is kept here and all of them are fitted together (the game keeps only the last)")
@@ -342,7 +339,7 @@ def main(argv=None) -> int:
         notes.append("from the saved variables of %s (one calibration per character: the last one)" % ", ".join(
             "%s [%s]" % (l.character, l.label) for l in logs))
     else:
-        items = a.log or latest_run_homes()
+        items = a.log or latest_run_logs()
         if not items:
             ap.error("no logs: give --log, run python tools/realtest.py run first, or use --savedvars")
         logs = load_logs(items)
