@@ -441,11 +441,11 @@ def test_a_restarted_copy_waits_for_the_old_one_and_then_starts_as_usual(monkeyp
     from eqvoice_client import launcher
     calls = []
     monkeypatch.setattr(launcher, "wait_for_pid", lambda pid, seconds=30.0: calls.append(("wait", pid)))
-    monkeypatch.setattr(launcher, "double_click", lambda home: calls.append(("start", Path(home).name)) or 0)
+    monkeypatch.setattr(launcher, "double_click", lambda home, game_pid=0: calls.append(("start", Path(home).name, game_pid)) or 0)
     monkeypatch.setattr(launcher, "fix_std_streams", lambda home: None)
     monkeypatch.setattr(launcher, "default_home", lambda: tmp_path / "EqVoice")
-    assert launcher.main(["--wait-for-pid", "4321"]) == 0
-    assert calls == [("wait", 4321), ("start", "EqVoice")], calls
+    assert launcher.main(["--wait-for-pid", "4321", "--game-pid", "99"]) == 0
+    assert calls == [("wait", 4321), ("start", "EqVoice", 99)], calls
     calls.clear()
     assert launcher.main(["--wait-for-pid", "nonsense"]) == 0
-    assert calls == [("start", "EqVoice")], "a damaged number is dropped, not waited for"
+    assert calls == [("start", "EqVoice", 0)], "a damaged number is dropped, not waited for"

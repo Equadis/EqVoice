@@ -1,0 +1,26 @@
+#include <winver.h>
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION EQVOICE_VERSION_COMMAS
+ PRODUCTVERSION EQVOICE_VERSION_COMMAS
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "EqVoice"
+      VALUE "FileDescription", "EqVoice game extension: overhead voice icons, and starting EqVoice with the game"
+      VALUE "FileVersion", EQVOICE_VERSION_TEXT
+      VALUE "InternalName", "EqVoice"
+      VALUE "OriginalFilename", "EqVoice.dll"
+      VALUE "ProductName", "EqVoice"
+      VALUE "ProductVersion", EQVOICE_VERSION_TEXT
+      VALUE "Comments", "https://github.com/Equadis/EqVoice"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END

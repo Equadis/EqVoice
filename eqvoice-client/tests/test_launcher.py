@@ -15,6 +15,7 @@ from test_installer import make_addon, make_game, put_list
 
 
 RealSingleInstance = launcher.SingleInstance
+REAL_GAME = launcher.Game
 
 
 class NotRunning:
@@ -69,7 +70,21 @@ def setup_env(tmp_path, monkeypatch):
     (prog / "hub.txt").write_text("wss://voice.example/ws code123", encoding="utf-8")
     monkeypatch.setattr(installer, "app_dir", lambda: prog)
     monkeypatch.setattr(installer, "running_wow_dirs", lambda: [wow])
+    monkeypatch.setattr(launcher, "Game", lambda pid=0: OpenGame(pid, wow))
     return {"wow": wow, "prog": prog, "src": src}
+
+
+class OpenGame:
+    """A game that is running from ``wow``."""
+
+    def __init__(self, pid, wow, alive=True):
+        self.pid, self._wow, self._alive = pid, wow, alive
+
+    def alive(self):
+        return self._alive
+
+    def folder(self):
+        return self._wow
 
 
 # ------------------------------------------------------------ command-line runs
@@ -115,51 +130,51 @@ def test_each_copy_takes_the_next_slot_until_there_are_none():
 
 # ----------------------------------------------------------------- game + addon
 
-def test_setup_installs_the_addon_and_remembers_the_game(tmp_path, monkeypatch, setup_env):
+def test_the_addon_is_put_into_the_game_and_the_game_remembered(tmp_path, monkeypatch, setup_env):
     d = Dialogs(monkeypatch)
     cfg = Config.load(tmp_path / "home")
-    wow = launcher.ensure_game(cfg)
-    assert wow == setup_env["wow"] and cfg.bridge.wow_dir == str(wow)
+    wow, notes = launcher.ensure_game(cfg)
+    assert wow == setup_env["wow"] and cfg.bridge.wow_dir == str(wow) and notes == []
     assert (wow / "Interface" / "AddOns" / "EqVoice" / "Core.lua").exists()
-    assert d.messages == [] and d.questions == [], "a normal first run asks nothing"
+    assert d.messages == [] and d.questions == [], "it asks nothing"
 
 
-def test_a_missing_classicapi_is_explained_but_setup_continues(tmp_path, monkeypatch, setup_env):
+def test_a_missing_classicapi_is_said_without_holding_anything_up(tmp_path, monkeypatch, setup_env):
     (setup_env["wow"] / "ClassicAPI.dll").unlink()
     d = Dialogs(monkeypatch)
     cfg = Config.load(tmp_path / "home")
-    assert launcher.ensure_game(cfg) == setup_env["wow"]
-    assert d.kinds() == ["warn"] and "ClassicAPI.dll" in d.messages[0][1] and "OctoWoW" in d.messages[0][1]
+    wow, notes = launcher.ensure_game(cfg)
+    assert wow == setup_env["wow"] and "ClassicAPI.dll" in notes[0] and "OctoWoW" in notes[0]
+    assert d.messages == [] and d.questions == [], "the game is starting: no message box over it"
 
 
-def test_setup_switches_the_addon_on_for_every_character_when_the_game_is_closed(tmp_path, monkeypatch, setup_env):
+def test_the_addon_is_switched_on_for_every_character_when_the_game_is_closed(tmp_path, monkeypatch, setup_env):
     monkeypatch.setattr(installer, "running_wow_dirs", lambda: [])
     wow = setup_env["wow"]
     nue = put_list(wow, "N'Zoth", "Nue", b"EqVoice: disabled\r\n")
     d = Dialogs(monkeypatch)
     cfg = Config.load(tmp_path / "home")
     cfg.bridge.wow_dir = str(wow)
-    assert launcher.ensure_game(cfg) == wow
+    assert launcher.ensure_game(cfg) == (wow, [])
     assert nue.read_bytes() == b"EqVoice: enabled\r\n"
-    assert d.messages == [], "done silently: that is the point of one click"
+    assert d.messages == [], "done silently"
 
 
-def test_with_the_game_open_the_player_is_told_exactly_what_to_tick(tmp_path, monkeypatch, setup_env):
+def test_with_the_game_open_the_characters_it_is_off_for_are_named(tmp_path, monkeypatch, setup_env):
     wow = setup_env["wow"]                                    # setup_env pretends the game is running
     nue = put_list(wow, "N'Zoth", "Nue", b"EqVoice: disabled\r\n")
     d = Dialogs(monkeypatch)
-    assert launcher.ensure_game(Config.load(tmp_path / "home")) == wow, "setup carries on"
+    got, notes = launcher.ensure_game(Config.load(tmp_path / "home"))
+    assert got == wow and d.messages == []
     assert nue.read_bytes() == b"EqVoice: disabled\r\n", "the game would undo a change made under it"
-    assert d.kinds() == ["warn"]
-    text = d.messages[0][1]
-    for must in ("Nue (N'Zoth)", "AddOns", "tick EqVoice", "Log Out", "/eqvc"):
-        assert must in text, must
+    for must in ("Nue (N'Zoth)", "AddOns", "when you close the game"):
+        assert must in notes[0], must
 
 
 def test_a_long_list_of_characters_is_shortened_in_the_message():
     names = ["Char%d (Realm)" % i for i in range(9)]
     text = launcher.switched_off_text(names)
-    assert "Char0 (Realm)" in text and "Char5 (Realm)" in text and "Char6 (Realm)" not in text and "and 3 more" in text
+    assert "Char0 (Realm)" in text and "Char2 (Realm)" in text and "Char3 (Realm)" not in text and "and 6 more" in text
 
 
 def test_the_window_names_the_characters_the_addon_is_off_for(tmp_path):
@@ -181,34 +196,18 @@ def test_the_window_names_the_characters_the_addon_is_off_for(tmp_path):
     assert App._waiting_for_addon(me).startswith("Waiting for the EqVoice addon"), "no game folder: nothing to read, no crash"
 
 
-def test_a_game_that_cannot_be_found_or_chosen_ends_setup_politely(tmp_path, monkeypatch, setup_env):
+def test_a_game_that_cannot_be_found_is_not_guessed(tmp_path, monkeypatch, setup_env):
     monkeypatch.setattr(installer, "running_wow_dirs", lambda: [])
     monkeypatch.setattr(installer, "registry_wow_dirs", lambda: [])
     monkeypatch.setattr(installer, "common_wow_dirs", lambda: [])
-    monkeypatch.setattr(launcher, "_ask_for_game", lambda: None)
-    assert launcher.ensure_game(Config.load(tmp_path / "home")) is None
+    assert launcher.ensure_game(Config.load(tmp_path / "home")) == (None, [])
 
 
-def test_a_protected_game_folder_offers_administrator_rights(tmp_path, monkeypatch, setup_env):
-    def denied(wow, src=None):
-        raise installer.InstallError("Windows would not let EqVoice write", permission=True)
-    monkeypatch.setattr(installer, "install_addon", denied)
-    monkeypatch.setattr(installer, "is_admin", lambda: False)
-    relaunched = []
-    monkeypatch.setattr(installer, "relaunch_as_admin", lambda args=None: relaunched.append(1) or True)
-    d = Dialogs(monkeypatch, yes=True)
-    with pytest.raises(SystemExit):
-        launcher.ensure_game(Config.load(tmp_path / "home"))
-    assert relaunched == [1] and "administrator" in d.questions[0], "yes: this copy hands over to an elevated one and exits"
-    d2 = Dialogs(monkeypatch, yes=False)
-    assert launcher.ensure_game(Config.load(tmp_path / "home2")) is None and d2.messages == [], "no: setup stops quietly"
-
-
-def test_any_other_install_failure_is_shown_in_words(tmp_path, monkeypatch, setup_env):
+def test_an_addon_that_cannot_be_written_does_not_stop_the_voice(tmp_path, monkeypatch, setup_env):
     monkeypatch.setattr(installer, "install_addon", lambda wow, src=None: (_ for _ in ()).throw(installer.InstallError("The disk is full.")))
     d = Dialogs(monkeypatch)
-    assert launcher.ensure_game(Config.load(tmp_path / "home")) is None
-    assert d.messages == [("error", "The disk is full.")]
+    assert launcher.ensure_game(Config.load(tmp_path / "home")) == (setup_env["wow"], ["The disk is full."])
+    assert d.messages == [] and d.questions == []
 
 
 # ------------------------------------------------------------ the whole double-click
@@ -217,8 +216,8 @@ def test_any_other_install_failure_is_shown_in_words(tmp_path, monkeypatch, setu
 def double_click_env(tmp_path, monkeypatch, setup_env):
     seen = {}
 
-    async def fake_run_app(cfg, welcome):
-        seen["cfg"], seen["welcome"] = cfg, welcome
+    async def fake_run_app(cfg, welcome, game=None, notes=()):
+        seen.update(cfg=cfg, welcome=welcome, game=game, notes=notes)
         return 0
 
     monkeypatch.setattr(launcher, "run_app", fake_run_app)
@@ -226,32 +225,90 @@ def double_click_env(tmp_path, monkeypatch, setup_env):
     return seen, d, tmp_path / "home"
 
 
-def test_a_first_double_click_sets_everything_up_and_runs(double_click_env, setup_env):
+def test_the_game_starts_it_and_it_belongs_to_that_game(double_click_env, setup_env):
     seen, d, home = double_click_env
-    assert launcher.double_click(home) == 0
+    assert launcher.double_click(home, 4321) == 0
+    assert seen["game"].pid == 4321 and d.messages == [] and d.questions == []
     cfg = seen["cfg"]
     assert cfg.signalling_url == "wss://voice.example/ws" and cfg.join_code == "code123", "the address from hub.txt"
     assert cfg.bridge.wow_dir == str(setup_env["wow"]) and cfg.ui.port == 0
-    assert seen["welcome"] is True, "the first run explains what to do in the game"
+    assert seen["welcome"] is True, "the first run says where EqVoice is"
     assert cfg.audio.mode == "open", "open mic out of the box"
     saved = json.loads((home / "config.json").read_text())
     assert saved["bridge"]["wow_dir"] == str(setup_env["wow"]) and saved["ux"]["welcomed"] is True
     assert (setup_env["wow"] / "Interface" / "AddOns" / "EqVoice" / "Core.lua").exists()
 
 
-def test_the_second_double_click_is_quiet(double_click_env):
+def test_the_second_start_is_quiet(double_click_env):
     seen, d, home = double_click_env
-    launcher.double_click(home)
-    launcher.double_click(home)
+    launcher.double_click(home, 4321)
+    launcher.double_click(home, 4321)
     assert seen["welcome"] is False and d.messages == []
+
+
+def test_without_a_game_it_says_that_it_starts_by_itself_and_ends(double_click_env, setup_env, monkeypatch):
+    seen, d, home = double_click_env
+    monkeypatch.setattr(launcher, "Game", lambda pid=0: OpenGame(pid, setup_env["wow"], alive=False))
+    assert launcher.double_click(home) == 0 and seen == {}
+    assert d.kinds() == ["info"] and "starts by itself when you start WoW" in d.messages[0][1]
+    assert launcher.double_click(home, 4321) == 0 and seen == {} and len(d.messages) == 1, "a game that ended at once: not a word"
+
+
+def test_the_addon_is_switched_on_after_the_game_has_closed(double_click_env, setup_env, monkeypatch):
+    seen, d, home = double_click_env
+    nue = put_list(setup_env["wow"], "N'Zoth", "Nue", b"EqVoice: disabled\r\n")
+
+    async def play(cfg, welcome, game=None, notes=()):
+        assert "Nue" in notes[0] and nue.read_bytes() == b"EqVoice: disabled\r\n"
+        monkeypatch.setattr(installer, "running_wow_dirs", lambda: [])                # the game closes
+        return 0
+    monkeypatch.setattr(launcher, "run_app", play)
+    assert launcher.double_click(home, 4321) == 0
+    assert nue.read_bytes() == b"EqVoice: enabled\r\n" and d.messages == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows processes")
+def test_eqvoice_ends_when_its_game_ends_and_when_a_setup_asks(tmp_path):
+    import subprocess
+    from eqvoice_client import procs
+    name = r"Local\EqVoice-test-stop-%d" % id(object())
+    quits = []
+
+    class FakeApp:
+        def request_quit(self):
+            quits.append(1)
+
+    async def go():
+        stop = procs.StopSignal(name)
+        game = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            it = REAL_GAME(game.pid)
+            assert it.alive() and it.folder() is None, "a program that is no WoW.exe has no game folder"
+            task = asyncio.create_task(launcher.quit_with_game(FakeApp(), it, stop))
+            await asyncio.sleep(1.3)
+            assert quits == [], "it stays while the game runs"
+        finally:
+            game.kill()
+        await asyncio.wait_for(task, 5)
+        assert quits == [1], "the game is gone: so is EqVoice"
+        me = REAL_GAME(__import__("os").getpid())
+        task = asyncio.create_task(launcher.quit_with_game(FakeApp(), me, stop))
+        other = procs.StopSignal(name)
+        other.ask()
+        await asyncio.wait_for(task, 5)
+        assert quits == [1, 1], "a setup that has to replace the program asked it to close"
+        other.close(take_back=True)
+        assert not stop.asked(), "and took the request back for the next start"
+        stop.close()
+    asyncio.run(go())
 
 
 def test_a_copy_without_a_server_address_says_so(tmp_path, monkeypatch, setup_env):
     (setup_env["prog"] / "hub.txt").unlink()
     d = Dialogs(monkeypatch)
     ran = []
-    monkeypatch.setattr(launcher, "run_app", lambda cfg, w: ran.append(1))
-    assert launcher.double_click(tmp_path / "home") == 1
+    monkeypatch.setattr(launcher, "run_app", lambda *a: ran.append(1))
+    assert launcher.double_click(tmp_path / "home", 4321) == 1
     assert d.kinds() == ["error"] and "voice server" in d.messages[0][1] and ran == []
 
 
@@ -259,11 +316,11 @@ def test_when_the_game_cannot_be_found_nothing_runs(tmp_path, monkeypatch, setup
     monkeypatch.setattr(installer, "running_wow_dirs", lambda: [])
     for name in ("registry_wow_dirs", "common_wow_dirs"):
         monkeypatch.setattr(installer, name, lambda: [])
-    monkeypatch.setattr(launcher, "_ask_for_game", lambda: None)
+    monkeypatch.setattr(launcher, "Game", lambda pid=0: OpenGame(pid, None))
     d = Dialogs(monkeypatch)
     ran = []
-    monkeypatch.setattr(launcher, "run_app", lambda cfg, w: ran.append(1))
-    assert launcher.double_click(tmp_path / "home") == 1 and ran == []
+    monkeypatch.setattr(launcher, "run_app", lambda *a: ran.append(1))
+    assert launcher.double_click(tmp_path / "home", 4321) == 1 and ran == []
     assert d.kinds() == ["warn"] and "game folder" in d.messages[0][1]
 
 
@@ -271,22 +328,36 @@ def test_a_copy_already_running_is_not_started_twice(tmp_path, monkeypatch, setu
     monkeypatch.setattr(launcher, "SingleInstance", lambda: AlreadyRunning())
     d = Dialogs(monkeypatch)
     ran = []
-    monkeypatch.setattr(launcher, "run_app", lambda cfg, w: ran.append(1))
+    monkeypatch.setattr(launcher, "run_app", lambda *a: ran.append(1))
     assert launcher.double_click(tmp_path / "home") == 0 and ran == []
-    assert "already running 4 times" in d.messages[0][1], "every slot is taken"
+    assert "already running" in d.messages[0][1], "every slot is taken"
+
+
+def test_a_game_restarted_at_once_waits_for_the_place_of_the_copy_that_is_ending(monkeypatch):
+    slots, released = [2, 2, 1], []
+
+    class Slot(NotRunning):
+        def __init__(self):
+            self.slot = slots.pop(0)
+
+        def release(self):
+            released.append(self.slot)
+    monkeypatch.setattr(launcher, "SingleInstance", Slot)
+    monkeypatch.setattr(launcher.time, "sleep", lambda s: None)
+    monkeypatch.setattr(launcher.procs, "find", lambda *names: [(1, None)])
+    assert launcher.take_slot(True).slot == 1 and released == [2, 2], "one game: this is no second window"
+    slots[:] = [2]
+    monkeypatch.setattr(launcher.procs, "find", lambda *names: [(1, None), (2, None)])
+    assert launcher.take_slot(True).slot == 2, "two games: a second copy, at once"
 
 
 def test_a_crash_is_written_down_and_shown_in_words(tmp_path, monkeypatch, setup_env):
     d = Dialogs(monkeypatch)
     monkeypatch.setenv("EQVOICE_HOME", str(tmp_path / "crash-home"))             # a test must never write into the player's real data folder
-    monkeypatch.setattr(launcher, "double_click", lambda home=None: 1 / 0)
+    monkeypatch.setattr(launcher, "double_click", lambda home=None, game_pid=0: 1 / 0)
     assert launcher.main([]) == 2
     assert "ZeroDivisionError" in (tmp_path / "crash-home" / "logs" / "crash.txt").read_text(encoding="utf-8")
     assert d.kinds() and d.kinds()[-1] == "error" and "ZeroDivisionError" in d.messages[-1][1]
-
-
-def test_the_welcome_text_names_the_in_game_commands():
-    assert "/eqvc" in launcher.WELCOME and "right-click" in launcher.WELCOME and "EqVoice window" in launcher.WELCOME
 
 
 # ------------------------------------------------- closing the window quits (the exe)
@@ -383,60 +454,27 @@ def test_check_my_connection_button_answers_in_the_window(tmp_path, monkeypatch)
 
 # ---------------------------------------------------- one copy per game window
 
-def test_a_second_double_click_takes_the_next_slot_and_its_own_data_folder(tmp_path, monkeypatch, setup_env):
+def test_a_second_game_window_gets_its_own_copy_with_its_own_data_folder(tmp_path, monkeypatch, setup_env):
     assert launcher.slot_home(tmp_path / "base", 1) == tmp_path / "base"
     assert launcher.slot_home(tmp_path / "base", 3) == tmp_path / "base" / "copy-3"
-    from eqvoice_client.bridge.claims import Claims
-    monkeypatch.setattr("eqvoice_client.bridge.claims.CLAIMS", Claims("Local\\EqVoice-test-%d-" % id(object())))
-    monkeypatch.setattr("eqvoice_client.bridge.filesource.CLAIMS", __import__("eqvoice_client.bridge.claims", fromlist=["CLAIMS"]).CLAIMS)
     monkeypatch.setattr(launcher, "SingleInstance", lambda: SecondCopy())
-    d = Dialogs(monkeypatch, yes=True)
+    monkeypatch.setattr(launcher.procs, "find", lambda *names: [(1, None), (2, None)])
+    d = Dialogs(monkeypatch)
     ran = []
 
-    async def fake_run_app(cfg, welcome):
+    async def fake_run_app(cfg, welcome, game=None, notes=()):
         ran.append((cfg.home, welcome, cfg.bridge.claim))
         return 0
     monkeypatch.setattr(launcher, "run_app", fake_run_app)
-    wow = setup_env["wow"]
-    data = wow / "CustomData"
-    data.mkdir()
-    (data / "eqvoice-Nue.txt").write_text("OVB2 00\n")                       # a game is logged in and nobody serves it: no question
     base = tmp_path / "home"
-    (base).mkdir()
-    (base / "config.json").write_text('{"bridge": {"wow_dir": "%s"}}' % str(wow).replace("\\", "/"))      # the first copy already found the game
-    monkeypatch.setattr(installer, "running_wow_dirs", lambda: [])
-    monkeypatch.setattr(installer, "registry_wow_dirs", lambda: [])
-    monkeypatch.setattr(installer, "common_wow_dirs", lambda: [])
-    assert launcher.double_click(base) == 0
-    assert d.questions == [] and d.messages == [], "no search, no folder chooser, no question"
-    assert ran and ran[0][0] == base / "copy-2" and ran[0][1] is False and ran[0][2] is True, ran
-    assert (base / "copy-2" / "config.json").exists() and "copy-2" not in (base / "config.json").read_text(), "its settings are its own: the first copy's file is not touched"
-
-
-def test_a_second_double_click_with_every_game_served_asks_first(tmp_path, monkeypatch, setup_env):
-    from eqvoice_client.bridge import claims as claimsmod
-    from eqvoice_client.bridge.claims import Claims
-    mine = Claims("Local\\EqVoice-test-%d-" % id(object()))
-    monkeypatch.setattr(claimsmod, "CLAIMS", mine)
-    monkeypatch.setattr("eqvoice_client.bridge.filesource.CLAIMS", mine)
-    other = Claims(mine.prefix)                       # another copy of EqVoice, serving Nue
-    assert other.try_claim("Nue")
-    monkeypatch.setattr(launcher, "SingleInstance", lambda: SecondCopy())
-    wow = setup_env["wow"]
-    (wow / "CustomData").mkdir()
-    (wow / "CustomData" / "eqvoice-Nue.txt").write_text("OVB2 00\n")
-    ran = []
-
-    async def fake_run_app(cfg, welcome):
-        ran.append(1)
-        return 0
-    monkeypatch.setattr(launcher, "run_app", fake_run_app)
-    d = Dialogs(monkeypatch, yes=False)
-    assert launcher.double_click(tmp_path / "home") == 0 and ran == []
-    assert len(d.questions) == 1 and "already running" in d.questions[0] and "Nue" in d.questions[0], "it says what is being served and asks"
-    d2 = Dialogs(monkeypatch, yes=True)
-    assert launcher.double_click(tmp_path / "home2") == 0 and ran == [1] and len(d2.questions) == 1, "and goes ahead if the player says yes"
-    other.release_all()
+    base.mkdir()
+    (base / "config.json").write_text('{"bridge": {"wow_dir": "x"}}')
+    assert launcher.double_click(base, 4321) == 0
+    assert d.questions == [] and d.messages == [], "no question"
+    assert ran == [(base / "copy-2", False, True)], ran
+    assert (base / "copy-2" / "config.json").exists() and (base / "config.json").read_text() == '{"bridge": {"wow_dir": "x"}}', "the first copy's settings are not touched"
+    assert launcher.double_click(base) == 0 and len(ran) == 1, "started by hand while EqVoice runs: it says so and ends"
+    assert d.kinds() == ["info"] and "already running" in d.messages[0][1]
 
 
 # ------------------------------------------------ a test setup hosts its own voice server

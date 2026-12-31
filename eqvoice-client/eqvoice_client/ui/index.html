@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#06132d">
 <title>EqVoice</title>
 <link rel="icon" type="image/png" href="/static/eqvoice-icon.png">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<canvas id="bubbles" aria-hidden="true"></canvas>
 <header>
   <h1>EqVoice</h1>
   <div id="pills">
@@ -22,67 +24,80 @@
   <div id="status-bar" class="warn">Starting...</div>
   <p id="status-more" class="muted small" hidden></p>
   <p id="engine-warn" class="warn" hidden></p>
+
   <section id="s-voice">
-    <h2>Voice</h2>
-    <div class="row"><label for="sel-in">Microphone</label><select id="sel-in"></select></div>
-    <div class="row"><label>In use</label><span id="using-mic" class="muted small">-</span></div>
-    <div class="row"><label for="sel-out">Speakers</label><select id="sel-out"></select></div>
-    <div class="row"><label for="master-vol">Volume</label><input id="master-vol" type="range" min="0" max="100" value="100"></div>
-    <div class="row"><label for="inp-vol">Input volume</label>
-      <input id="inp-vol" type="range" min="0" max="200" step="5" value="100"> <span id="inp-vol-n" class="muted small">100%</span></div>
-    <div class="row"><label>Setup</label><button id="btn-cal" type="button">Calibrate</button>
-      <span id="cal-note" class="muted small"></span></div>
-    <div class="row"><label for="sel-boost">Boost</label>
-      <select id="sel-boost"><option value="off">Off</option><option value="low">Low (1.4 x)</option><option value="normal">Normal (2 x)</option><option value="high">High (3 x)</option></select>
-      <label class="inline"><input type="checkbox" id="chk-level"> level out different microphones</label></div>
-    <div class="row"><label for="sel-gate">Noise gate</label>
-      <select id="sel-gate"><option value="auto">Automatic (follows your room)</option><option value="manual">Manual</option><option value="off">Off</option></select>
-      <span id="gate-note" class="muted small"></span></div>
-    <div class="row" id="gate-row"><label>Gate level</label>
-      <div class="gmeter"><div id="gate-fill"></div><div id="gate-thr"></div></div>
-      <input id="rng-gate" type="range" min="-80" max="-20" step="1" value="-48">
-      <span id="gate-db" class="muted small"></span></div>
-    <div class="row"><label for="sel-br">Voice quality</label>
-      <select id="sel-br"><option value="16">Light, 16 kbps</option><option value="24">Normal, 24 kbps</option><option value="32">High, 32 kbps</option><option value="0">Browser default</option></select></div>
-    <div class="row">
-      <label>Transmit</label>
-      <label class="inline"><input type="radio" name="mode" id="mode-open" value="open"> open mic</label>
-      <label class="inline"><input type="radio" name="mode" id="mode-ptt" value="ptt"> push to talk</label>
+    <h2 class="ic" style="--i: var(--g-mic)">Microphone</h2>
+    <div class="card">
+      <div class="row"><label for="sel-in">Microphone <small id="using-mic" class="muted">-</small></label><div class="ctl"><select id="sel-in"></select></div></div>
+      <div class="row"><label>Setup <small id="cal-note" class="muted"></small></label>
+        <div class="ctl"><button id="btn-cal" type="button">Calibrate</button></div></div>
+      <div class="row"><label for="inp-vol">Input volume</label>
+        <div class="ctl"><input id="inp-vol" type="range" min="0" max="200" step="5" value="100"> <span id="inp-vol-n" class="num">100%</span></div></div>
+      <div class="row"><label for="sel-boost">Boost</label>
+        <div class="ctl"><select id="sel-boost"><option value="off">Off</option><option value="low">Low (1.4 x)</option><option value="normal">Normal (2 x)</option><option value="high">High (3 x)</option></select></div></div>
+      <div class="row"><label for="chk-level">Level out different microphones</label><div class="ctl"><input type="checkbox" class="switch" id="chk-level"></div></div>
+      <div class="row"><label for="sel-gate">Noise gate <small id="gate-note" class="muted"></small></label>
+        <div class="ctl"><select id="sel-gate"><option value="auto">Automatic (follows your room)</option><option value="manual">Manual</option><option value="off">Off</option></select></div></div>
+      <div class="row" id="gate-row"><label for="rng-gate">Gate level</label>
+        <div class="ctl"><div class="gmeter"><div id="gate-fill"></div><div id="gate-thr"></div></div>
+          <input id="rng-gate" type="range" min="-80" max="-20" step="1" value="-48">
+          <span id="gate-db" class="num"></span></div></div>
+      <div class="row"><label for="sel-br">Voice quality</label>
+        <div class="ctl"><select id="sel-br"><option value="16">Light, 16 kbps</option><option value="24">Normal, 24 kbps</option><option value="32">High, 32 kbps</option><option value="0">Browser default</option></select></div></div>
     </div>
-    <div class="row">
-      <label id="lbl-key">Key</label>
-      <button id="btn-key" type="button">…</button>
-      <span id="key-hint" class="muted"></span>
+  </section>
+
+  <section>
+    <h2 class="ic" style="--i: var(--g-sound)">Speakers</h2>
+    <div class="card">
+      <div class="row"><label for="sel-out">Speakers</label><div class="ctl"><select id="sel-out"></select></div></div>
+      <div class="row"><label for="master-vol">Volume</label><div class="ctl"><input id="master-vol" type="range" min="0" max="100" value="100"></div></div>
     </div>
-    <div class="row buttons">
-      <button id="btn-talk" type="button">Hold to talk</button>
-      <button id="btn-mute" type="button">Mute</button>
-      <button id="btn-deafen" type="button">Deafen</button>
+  </section>
+
+  <section>
+    <h2 class="ic" style="--i: var(--g-chat)">Talking</h2>
+    <div class="card">
+      <div class="row"><label>Transmit</label>
+        <div class="ctl"><div class="segments">
+          <label><input type="radio" name="mode" id="mode-open" value="open"><span>Open mic</span></label>
+          <label><input type="radio" name="mode" id="mode-ptt" value="ptt"><span>Push to talk</span></label>
+        </div></div></div>
+      <div class="row"><label for="btn-key"><span id="lbl-key">Key</span> <small id="key-hint" class="muted"></small></label><div class="ctl"><button id="btn-key" type="button">…</button></div></div>
+      <div class="row"><label>Mic level <small id="tx-ind" class="tx">idle</small></label><div class="ctl"><div class="meter"><div id="meter-fill"></div></div></div></div>
+      <div class="row buttons">
+        <button id="btn-talk" type="button" class="primary">Hold to talk</button>
+        <button id="btn-mute" type="button">Mute</button>
+        <button id="btn-deafen" type="button">Deafen</button>
+      </div>
     </div>
     <p class="muted small" id="privacy">Voice is peer to peer: players near you can see your IP address. Set <code>relay_only</code> in the config (needs a TURN server) to hide it.</p>
-    <div class="row"><label>Mic level</label><div class="meter"><div id="meter-fill"></div></div><span id="tx-ind" class="tx">idle</span></div>
   </section>
 
   <section id="s-peers">
-    <h2>Nearby <span id="self-sid" class="muted"></span></h2>
-    <table>
-      <thead><tr><th>Player</th><th>Distance</th><th>State</th><th>Proximity</th><th>Volume</th><th>Mix / mute</th></tr></thead>
-      <tbody id="peers"></tbody>
-    </table>
-    <p id="peers-empty" class="muted">Nobody within reach is using EqVoice.</p>
-    <p id="bridge-note" class="warn" hidden></p>
+    <h2 class="ic" style="--i: var(--g-friends)">Nearby <small id="self-sid" class="muted"></small></h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>Player</th><th>Distance</th><th>State</th><th>Proximity</th><th>Volume</th><th>Mix / mute</th></tr></thead>
+        <tbody id="peers"></tbody>
+      </table>
+      <p id="peers-empty" class="muted">Nobody within reach is using EqVoice.</p>
+      <p id="bridge-note" class="warn" hidden></p>
+    </div>
   </section>
 
   <section id="s-muted">
-    <h2>Muted players <span class="muted">(you never hear them, wherever they are)</span></h2>
-    <div id="muted-list" class="chips"></div>
-    <p id="muted-empty" class="muted small">Nobody is muted. Use Mute beside a player above, or add a name here.</p>
-    <div class="row"><input id="inp-mute" size="14" placeholder="character name" maxlength="24"> <button id="btn-mute-add" type="button">Mute this player</button></div>
+    <h2 class="ic" style="--i: var(--g-mute)">Muted players</h2>
+    <div class="card">
+      <div id="muted-list" class="chips"></div>
+      <p id="muted-empty" class="muted small">Nobody is muted. Use Mute beside a player above, or add a name here.</p>
+      <div class="row"><input id="inp-mute" size="14" placeholder="character name" maxlength="24"><button id="btn-mute-add" type="button">Mute this player</button></div>
+    </div>
   </section>
 
   <section id="s-pipeline">
-    <h2>Pipeline</h2>
-    <dl class="kv">
+    <h2 class="ic" style="--i: var(--g-activity)">Pipeline</h2>
+    <dl class="kv card">
       <dt>Roster</dt><dd id="m-roster">-</dd>
       <dt>Game lookups</dt><dd id="m-checked">-</dd>
       <dt>Scan</dt><dd id="m-scan">-</dd>
@@ -96,39 +111,44 @@
   </section>
 
   <section id="s-sim" hidden>
-    <h2>Simulator <span class="muted">(a pretend game, no WoW needed)</span></h2>
-    <div id="sim-peers"></div>
-    <div class="row"><input id="sim-add-name" size="12" placeholder="character name"> <button id="sim-add" type="button">add to the world</button></div>
-    <div class="row"><label class="inline"><input type="checkbox" id="sim-freeze"> freeze the game (like minimising WoW)</label></div>
-    <div class="row"><label class="inline"><input type="checkbox" id="sim-lookups" checked> lookups available</label> <button id="sim-logout" type="button">log out</button></div>
+    <h2 class="ic" style="--i: var(--g-globe)">Simulator <small class="muted">a pretend game, no WoW needed</small></h2>
+    <div class="card">
+      <div id="sim-peers"></div>
+      <div class="row"><input id="sim-add-name" size="12" placeholder="character name"><button id="sim-add" type="button">Add to the world</button></div>
+      <div class="row"><label for="sim-freeze">Freeze the game (like minimising WoW)</label><div class="ctl"><input type="checkbox" class="switch" id="sim-freeze"></div></div>
+      <div class="row"><label for="sim-lookups">Lookups available</label><div class="ctl"><input type="checkbox" class="switch" id="sim-lookups" checked></div></div>
+      <div class="row"><button id="sim-logout" type="button">Log out</button></div>
+    </div>
   </section>
 
   <section id="s-diag">
-    <h2>Diagnostics</h2>
-    <div class="row buttons">
-      <button id="diag-net" type="button">Check my connection</button>
-      <button id="diag-report" type="button">Export Logs</button>
-      <button id="diag-copy" type="button">Copy diagnostics</button>
-      <button id="diag-clear" type="button">Clear log view</button>
-      <button id="diag-quit" type="button">Quit</button>
+    <h2 class="ic" style="--i: var(--g-stethoscope)">Diagnostics</h2>
+    <div class="card">
+      <div class="row buttons">
+        <button id="diag-net" type="button" class="ic" style="--i: var(--g-globe)">Check my connection</button>
+        <button id="diag-report" type="button" class="ic" style="--i: var(--g-export)">Export Logs</button>
+        <button id="diag-copy" type="button" class="ic" style="--i: var(--g-file-text)">Copy diagnostics</button>
+        <button id="diag-clear" type="button" class="ic" style="--i: var(--g-trash)">Clear log view</button>
+        <button id="diag-quit" type="button" class="danger">Quit</button>
+      </div>
+      <pre id="report-out" hidden></pre>
+      <pre id="log"></pre>
     </div>
-    <pre id="report-out" hidden></pre>
-    <pre id="log"></pre>
   </section>
 </main>
 <div id="cal-card" class="calcard" hidden role="dialog" aria-labelledby="cal-title">
   <div class="calbox">
     <div id="cal-step" class="muted small"></div>
-    <h2 id="cal-title"></h2>
+    <h2 id="cal-title" class="ic" style="--i: var(--g-mic)"></h2>
     <p id="cal-text"></p>
     <div id="cal-live" hidden>
       <div class="gmeter calmeter"><div id="cal-fill"></div></div>
       <div id="cal-left" class="calleft"></div>
     </div>
     <div class="row buttons">
-      <button id="cal-go" type="button" class="on">Start</button>
+      <button id="cal-go" type="button" class="primary">Start</button>
       <button id="cal-cancel" type="button">Cancel</button>
-      <button id="cal-done" type="button" class="on">Done</button>
+      <button id="cal-done" type="button" class="primary">Done</button>
     </div>
   </div>
 </div>

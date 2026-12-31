@@ -120,9 +120,13 @@ def test_files_of_an_older_version_are_removed_but_other_files_are_not(tmp_path)
     dst.mkdir(parents=True)
     (dst / "Old.lua").write_text("-- gone in this version")
     (dst / "Old.toc").write_text("")
+    (dst / "Ocean.tga").write_bytes(b"the old look")
+    (dst / "fonts").mkdir()
+    (dst / "fonts" / "ggsans-Bold.ttf").write_bytes(b"the old font")
     (dst / "notes.txt").write_text("mine")
     r = installer.install_addon(wow, src)
-    assert r.removed == 2 and not (dst / "Old.lua").exists() and not (dst / "Old.toc").exists()
+    assert r.removed == 4 and not (dst / "Ocean.tga").exists() and not (dst / "fonts" / "ggsans-Bold.ttf").exists()
+    assert not (dst / "Old.lua").exists() and not (dst / "Old.toc").exists()
     assert (dst / "notes.txt").read_text() == "mine"
 
 
@@ -322,85 +326,53 @@ def test_the_report_carries_what_the_game_and_the_app_last_said_and_stays_small(
     assert out.stat().st_size < 1_000_000, "small enough to drag into a chat"
 
 
-def test_classicapi_install_requires_consent_and_preserves_other_mods(tmp_path, monkeypatch):
+@pytest.fixture
+def dlls(tmp_path):
+    src = tmp_path / "classicapi"
+    src.mkdir()
+    (src / "ClassicAPI.dll").write_bytes(b"official")
+    (src / "EqVoice.dll").write_bytes(b"native")
+    return src
+
+
+def test_the_extension_goes_in_without_a_question_and_other_mods_stay(tmp_path, monkeypatch, dlls):
+    monkeypatch.setattr(installer, "ask_yes_no", lambda *_: pytest.fail("nothing is asked"))
+    monkeypatch.setattr(installer, "message", lambda *_: pytest.fail("nothing is shown"))
     wow = make_game(tmp_path / "game")
-    bundle = tmp_path / "bundle"
-    (bundle / "classicapi").mkdir(parents=True)
-    (bundle / "classicapi" / "ClassicAPI.dll").write_bytes(b"test")
-    (bundle / "classicapi" / "EqVoice.dll").write_bytes(b"native")
     (wow / "dlls.txt").write_bytes(b"nampower.dll\r\n")
-    monkeypatch.setattr(installer, "bundle_dir", lambda: bundle)
-    monkeypatch.setattr(installer, "game_is_open", lambda _: False)
-    monkeypatch.setattr(installer, "ask_yes_no", lambda *_: False)
-    assert not installer.offer_classicapi(wow)
-    assert not (wow / "ClassicAPI.dll").exists()
-    monkeypatch.setattr(installer, "ask_yes_no", lambda *_: True)
-    assert installer.offer_classicapi(wow)
-    assert (wow / "ClassicAPI.dll").read_bytes() == b"test"
+    (wow / "dlls.txt.cache").write_bytes(b"old list")
+    assert installer.install_extension(wow, dlls) == ["ClassicAPI.dll", "EqVoice.dll", "dlls.txt"]
+    assert (wow / "ClassicAPI.dll").read_bytes() == b"official" and (wow / "EqVoice.dll").read_bytes() == b"native"
     assert (wow / "dlls.txt").read_bytes() == b"nampower.dll\r\nClassicAPI.dll\r\nEqVoice.dll\r\n"
-    assert (wow / "EqVoice.dll").read_bytes() == b"native"
-    (wow / "ClassicAPI.dll").write_bytes(b"existing")
-    assert not installer.offer_classicapi(wow)
-    assert (wow / "ClassicAPI.dll").read_bytes() == b"existing"
-    (bundle / "classicapi" / "EqVoice.dll").write_bytes(b"updated")
-    assert installer.offer_classicapi(wow)
-    assert (wow / "ClassicAPI.dll").read_bytes() == b"existing"
-    assert (wow / "EqVoice.dll").read_bytes() == b"updated"
+    assert not (wow / "dlls.txt.cache").exists(), "the mod loader's stored list would hide the new line"
+    (wow / "ClassicAPI.dll").write_bytes(b"theirs")
+    assert installer.install_extension(wow, dlls) == [], "again: nothing to do"
+    (dlls / "EqVoice.dll").write_bytes(b"updated")
+    assert installer.install_extension(wow, dlls) == ["EqVoice.dll"]
+    assert (wow / "ClassicAPI.dll").read_bytes() == b"theirs", "a ClassicAPI.dll that is there is never replaced"
 
 
-def test_classicapi_install_never_changes_game_while_running(tmp_path, monkeypatch):
-    wow = make_game(tmp_path / "game")
-    bundle = tmp_path / "bundle"
-    (bundle / "classicapi").mkdir(parents=True)
-    (bundle / "classicapi" / "ClassicAPI.dll").write_bytes(b"test")
-    (bundle / "classicapi" / "EqVoice.dll").write_bytes(b"native")
-    monkeypatch.setattr(installer, "bundle_dir", lambda: bundle)
-    monkeypatch.setattr(installer, "game_is_open", lambda _: True)
-    monkeypatch.setattr(installer, "notice", lambda *_: None)
-    monkeypatch.setattr(installer, "ask_yes_no", lambda *_: pytest.fail("must not offer while running"))
-    assert not installer.offer_classicapi(wow)
-    assert not (wow / "ClassicAPI.dll").exists()
-
-
-def test_native_extension_preserves_launcher_managed_classicapi(tmp_path, monkeypatch):
+def test_a_launcher_managed_classicapi_is_left_to_the_launcher(tmp_path, dlls):
     wow = make_game(tmp_path / "game")
     (wow / "Mods").mkdir()
     (wow / "Mods" / "ClassicAPI.dll").write_bytes(b"launcher-owned")
-    bundle = tmp_path / "bundle"
-    (bundle / "classicapi").mkdir(parents=True)
-    (bundle / "classicapi" / "ClassicAPI.dll").write_bytes(b"official")
-    (bundle / "classicapi" / "EqVoice.dll").write_bytes(b"native")
-    monkeypatch.setattr(installer, "bundle_dir", lambda: bundle)
-    monkeypatch.setattr(installer, "game_is_open", lambda _: False)
-    monkeypatch.setattr(installer, "ask_yes_no", lambda *_: True)
-    assert installer.offer_classicapi(wow)
-    assert not (wow / "ClassicAPI.dll").exists()
-    assert (wow / "Mods" / "ClassicAPI.dll").read_bytes() == b"launcher-owned"
-    assert (wow / "EqVoice.dll").read_bytes() == b"native"
+    assert installer.install_extension(wow, dlls) == ["EqVoice.dll", "dlls.txt"]
+    assert not (wow / "ClassicAPI.dll").exists() and (wow / "dlls.txt").read_bytes() == b"EqVoice.dll\r\n"
 
 
-def _native_bundle(tmp_path, wow, monkeypatch, said):
-    bundle = tmp_path / "bundle"
-    (bundle / "classicapi").mkdir(parents=True)
-    (bundle / "classicapi" / "ClassicAPI.dll").write_bytes(b"test")
-    (bundle / "classicapi" / "EqVoice.dll").write_bytes(b"native-new")
-    monkeypatch.setattr(installer, "bundle_dir", lambda: bundle)
-    monkeypatch.setattr(installer, "game_is_open", lambda _: False)
-    monkeypatch.setattr(installer, "ask_yes_no", lambda *_: True)
-    monkeypatch.setattr(installer, "notice", lambda title, text, kind="info": said.append((kind, text)))
-    return bundle
-
-
-def test_dlls_txt_gets_real_line_breaks_and_keeps_a_byte_order_mark_out_of_the_way(tmp_path, monkeypatch):
+def test_dlls_txt_gets_real_line_breaks_and_a_byte_order_mark_survives_both_ways(tmp_path, dlls):
     wow = make_game(tmp_path / "game")
-    _native_bundle(tmp_path, wow, monkeypatch, [])
-    (wow / "dlls.txt").write_bytes(b"\xef\xbb\xbfnampower.dll\r\nclassicapi.dll")                   # a byte-order mark, and no line break at the end
-    assert installer.offer_classicapi(wow)
-    data = (wow / "dlls.txt").read_bytes()
-    assert b"\\r" not in data and b"\\n" not in data, "no backslash-r or backslash-n written as text: %r" % data
-    assert data.splitlines() == [b"\xef\xbb\xbfnampower.dll", b"classicapi.dll", b"EqVoice.dll"], data
-    assert installer.offer_classicapi(wow) is False, "run again: EqVoice.dll is listed already, nothing is added twice"
-    assert (wow / "dlls.txt").read_bytes() == data
+    (wow / "dlls.txt").write_bytes(b"\xef\xbb\xbfnampower.dll\r\nclassicapi.dll")
+    installer.install_extension(wow, dlls)
+    assert (wow / "dlls.txt").read_bytes() == b"\xef\xbb\xbfnampower.dll\r\nclassicapi.dll\r\nEqVoice.dll\r\n"
+    (wow / "dlls.txt.cache").write_bytes(b"x")
+    assert installer.remove_extension(wow) is True
+    assert (wow / "dlls.txt").read_bytes() == b"\xef\xbb\xbfnampower.dll\r\nclassicapi.dll\r\n"
+    assert not (wow / "EqVoice.dll").exists() and not (wow / "dlls.txt.cache").exists() and (wow / "ClassicAPI.dll").exists()
+    (wow / "dlls.txt").write_bytes(b"\xef\xbb\xbfEqVoice.dll\r\nx.dll\r\n")
+    installer.remove_extension(wow)
+    assert (wow / "dlls.txt").read_bytes() == b"\xef\xbb\xbfx.dll\r\n"
+    assert installer.remove_extension(wow) is False, "nothing left to remove"
 
 
 def test_a_game_whose_folder_cannot_be_read_still_counts_as_running(monkeypatch, tmp_path):
@@ -414,33 +386,31 @@ def test_a_game_whose_folder_cannot_be_read_still_counts_as_running(monkeypatch,
     assert not installer.game_is_open(tmp_path)
 
 
-def test_a_locked_eqvoice_dll_is_said_in_words_and_nothing_is_changed(tmp_path, monkeypatch):
+def test_a_dll_the_game_holds_is_said_in_words_and_nothing_is_changed(tmp_path, monkeypatch, dlls):
     wow = make_game(tmp_path / "game")
-    said = []
-    _native_bundle(tmp_path, wow, monkeypatch, said)
     (wow / "dlls.txt").write_bytes(b"nampower.dll\r\n")
     (wow / "EqVoice.dll").write_bytes(b"native-old")
     monkeypatch.setattr(installer, "file_in_use", lambda p: p.name == "EqVoice.dll")
-    assert installer.offer_classicapi(wow) is False
-    assert said and "in use" in said[0][1] and "Close WoW" in said[0][1] and "Access" not in said[0][1], said
-    assert (wow / "EqVoice.dll").read_bytes() == b"native-old" and (wow / "dlls.txt").read_bytes() == b"nampower.dll\r\n", "nothing was changed"
+    with pytest.raises(installer.InstallError) as e:
+        installer.install_extension(wow, dlls)
+    assert e.value.in_use and "Close WoW" in str(e.value)
+    assert (wow / "EqVoice.dll").read_bytes() == b"native-old" and (wow / "dlls.txt").read_bytes() == b"nampower.dll\r\n"
     assert not (wow / "ClassicAPI.dll").exists()
 
 
-def test_a_replace_that_is_refused_rolls_back_and_says_what_to_do(tmp_path, monkeypatch):
+def test_a_write_that_is_refused_puts_back_what_was_there(tmp_path, monkeypatch, dlls):
     wow = make_game(tmp_path / "game")
-    said = []
-    _native_bundle(tmp_path, wow, monkeypatch, said)
     (wow / "EqVoice.dll").write_bytes(b"native-old")
     (wow / "dlls.txt").write_bytes(b"nampower.dll\r\n")
-    real = Path.replace
+    real = installer.os.replace
 
-    def refuse(self, target):
-        if Path(target).name == "EqVoice.dll":
-            raise PermissionError(5, "Access is denied", str(target))
-        return real(self, target)
-    monkeypatch.setattr(Path, "replace", refuse)
-    assert installer.offer_classicapi(wow) is False
-    assert said and said[0][0] == "warning" and "Close WoW completely" in said[0][1] and "Nothing was changed" in said[0][1], said
-    assert (wow / "EqVoice.dll").read_bytes() == b"native-old", "the old DLL is still there"
-    assert not list(wow.glob("tmp*")), "and no temporary file was left in the game folder"
+    def refuse(src, dst):
+        if Path(dst).name == "dlls.txt":
+            raise PermissionError(13, "Permission denied", str(dst))
+        return real(src, dst)
+    monkeypatch.setattr(installer.os, "replace", refuse)
+    with pytest.raises(installer.InstallError) as e:
+        installer.install_extension(wow, dlls)
+    assert e.value.permission and "dlls.txt" in str(e.value)
+    assert (wow / "EqVoice.dll").read_bytes() == b"native-old" and not (wow / "ClassicAPI.dll").exists()
+    assert not list(wow.glob("*tmp*")), "and no temporary file was left in the game folder"

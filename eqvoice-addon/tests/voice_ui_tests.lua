@@ -263,7 +263,7 @@ do
 	eq(f.rows[1].icon.tex.pt[3], "LEFT", "left"); eq(f.rows[1].icon.tex.pt[4], string.len("Alice") * 6 + 3, "plus the width of the text and a gap")
 	eq(f.rows[2].icon.state, "b", "Bob: muted by you"); eq(f.rows[2].icon.tex.path, ART .. "VoiceMuted.tga", "the microphone with a slash"); eq(f.rows[2].icon.tex.alpha, 0.7, "a little dimmer than a player who muted themselves")
 	eq(f.rows[2].icon.tex.pt[4], string.len("Bob") * 6 + 3, "and it follows the shorter name")
-	eq(f.rowInfo[2].text, "30 yd  muted", "Bob is on my mute list"); check(f.rowName[2].r > 0.8 and f.rowName[2].g < 0.55, "in red")
+	eq(f.rowInfo[2].text, "30 yd  muted", "Bob is on my mute list"); check(f.rowName[2].r > 0.8 and f.rowName[2].g < 0.65, "in red")
 	eq(f.rows[3].icon.state, "i", "Cy: known to have EqVoice, nothing more"); eq(f.rows[3].icon.tex.path, ART .. "VoiceKnown.tga", "the plain speaker")
 	eq(f.rows[3].icon.tex.alpha, 0.45, "dimmed")
 	eq(f.rows[4].icon.tex.shown, false, "an empty row has no icon")
@@ -325,12 +325,16 @@ do
 			check(apart, c[5] .. " and " .. d[5] .. " do not overlap")
 		end
 	end
-	-- the Bubbles skin: square shapes (a fill and a four-strip ring) over the ocean picture
+	-- the Bubbles skin: rounded shapes with a one-pixel edge, a gradient window with rising bubbles
 	for _, w in ipairs({ f, f.bOpen, f.bMicDev, f.sGate.frame }) do
-		check(w.rbox and table.getn(w.rbox.fill.t) == 1 and table.getn(w.rbox.edge.t) == 4, (w.name or "the window") .. " is a square with a ring")
+		check(w.rbox and w.rbox.fill.t[1].path == ART .. "Round.tga" and w.rbox.ringed and w.rbox.fill.w == w.w - 2, (w.name or "the window") .. " is a rounded box with an edge")
 	end
-	eq(f.rbox.fill.t[1].path, ART .. "Ocean.tga", "the window shows the ocean")
-	eq(f.bOpen.rbox.fill.t[1].path, "Interface\\Buttons\\WHITE8X8", "a button is a flat face")
+	local top, low = f.rbox.fill.t[5].grad, f.rbox.fill.t[7].grad
+	check(top[6] > 0.5 and low[3] < 0.25, "the window goes from the launcher's blue at the top to its dark blue at the bottom")
+	eq(f.bMicDev.rbox.fill.t[1].w, f.bMicDev.h / 2 - 1, "a button is a pill: its corners are half its height")
+	local rising = 0
+	for i = 1, table.getn(f.textures) do if f.textures[i].path == ART .. "Bubble.tga" then rising = rising + 1 end end
+	check(rising >= 5, "bubbles rise in it (" .. rising .. ")")
 	eq(f.bOpen.fs.shadow[1], 0, "button text has no shadow")
 	for i = 1, table.getn(f.fontStrings) do
 		local fs = f.fontStrings[i]
@@ -1143,13 +1147,13 @@ do
 	app()
 	local rowsC = f.pages[7].rows
 	eq(rowsC[1].text.text, "Microphone detected", ""); eq(rowsC[2].text.text, "Output detected", ""); eq(rowsC[3].text.text, "EqVoice connected", "")
-	eq(rowsC[1].tex.path, "Interface\\Buttons\\UI-CheckBox-Check", "a tick"); eq(rowsC[1].tex.r, 1, "in full colour")
+	eq(rowsC[1].tex.path, ART .. "IconCheck.tga", "a tick"); check(rowsC[1].tex.g > 0.8, "in green")
 	eq(f.pages[7].summary.text, "Setup complete.", "everything is ready")
 	app((string.gsub(BASE, "hub=1", "hub=0")))
 	check(rowsC[3].tex.r < 0.6, "a check that is not yet true is grey, not a cross")
 	check(string.find(f.pages[7].summary.text, "keeps trying", 1, true), "and says EqVoice keeps trying")
 	for i = 1, 11 do app((string.gsub(BASE, "hub=1", "hub=0"))) end
-	eq(rowsC[3].tex.path, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", "after ten seconds it is a cross")
+	eq(rowsC[3].tex.path, ART .. "IconClose.tga", "after ten seconds it is a cross")
 	Stub.Click(f.bNext)
 	eq(f.shown, false, "Finish closes it"); eq(OV.db.ui.setupDone, true, "and it does not come back")
 	Stub.Advance(30); app()
@@ -1423,10 +1427,10 @@ do
 	local f = EqVoicePanel
 	Stub.Advance(0.5)
 	eq(f.bWhisper, nil, "there is no whisper key")
-	eq(f.bDenoise.text, "Noise Suppression: On", "noise suppression is on"); eq(f.bDenoise.highlight, true, "and lit")
+	eq(f.bDenoise.text, "Noise suppression", "noise suppression is a switch"); eq(f.bDenoise.on, true, "and it is on")
 	check(f.bTestMic.pt[5] == f.bDenoise.pt[5] and f.bTestMic.pt[4] < f.bDenoise.pt[4], "Test Microphone and Noise Suppression share a row")
 	Stub.Click(f.bDenoise); eq(lastSent(OV), "denoise 0", "the switch turns it off")
-	Stub.Advance(0.25); eq(f.bDenoise.text, "Noise Suppression: Off", "and says so at once")
+	Stub.Advance(0.25); eq(f.bDenoise.on, false, "and it slides over at once")
 	put(OV, 2, { fields = "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=0 conn=0 key=F9 mic=ok dn=0" })
 	Stub.Click(f.bDenoise); eq(lastSent(OV), "denoise 1", "and back on")
 	eq(P.error, nil, "no drawing error")
@@ -1465,7 +1469,7 @@ do
 	check(f ~= nil and f.shown, "the player window is up")
 	check(f.bMute.icon.path ~= nil and string.find(f.bMute.icon.path, "VoiceMuted.tga", 1, true), "Mute carries the white muted icon, not a bare slash")
 	check(f.bBlock.icon.path ~= nil and string.find(f.bBlock.icon.path, "IconClose.tga", 1, true), "Block carries a cross")
-	check(f.bBlock.icon.r > 0.9 and f.bBlock.icon.g < 0.6 and f.bBlock.icon.b < 0.6, "a red one")
+	check(f.bBlock.icon.r == 1 and f.bBlock.icon.g == 1, "a white one, like its letters")
 	local c = f.bBlock.bgc
 	check(c[1] > 0.3 and c[2] < 0.2 and c[3] < 0.2, "on a red button (not just when it is on)")
 	-- the volume follows the hand: values go out while the mouse is still down
@@ -1564,7 +1568,7 @@ do
 	Stub.Advance(5)
 	local dlg = OV.Panel.dialog
 	check(dlg ~= nil and dlg.shown, "after 5 seconds the game says so")
-	check(string.find(dlg.text.text, "EqVoice is not running", 1, true) and string.find(dlg.text.text, "Start menu", 1, true), "and says what to do")
+	check(string.find(dlg.text.text, "EqVoice is not running", 1, true) and string.find(dlg.text.text, "Restart WoW", 1, true) and string.find(dlg.text.text, "antivirus", 1, true), "and says what to do")
 	eq(dlg.btn[1].text, "Okay", "with an Okay button"); eq(dlg.cbText.text, "Don't show again this session", "and a box that says how long it lasts")
 	Stub.Click(dlg.btn[1]); eq(dlg.shown, false, "Okay closes it")
 	Stub.Advance(30)
@@ -1608,7 +1612,7 @@ do
 	local f = EqVoicePlayer
 	eq(f.note, nil, "the player window has no line of small grey text under the buttons")
 	local c = f.bBlock.bgc
-	check(c[1] <= 0.36 and c[2] < 0.12, "Block is a darker red while nobody is blocked")
+	check(c[1] < 0.7 and c[2] < 0.13, "Block is the deep red while nobody is blocked")
 	local dark = c[1]
 	Stub.Click(f.bBlock); put(OV, 2, { peers = { "Alice 12.5 1 0 direct s 0" }, muted = { "alice" } })
 	check(f.bBlock.bgc[1] > dark + 0.15, "and brighter while they are blocked")

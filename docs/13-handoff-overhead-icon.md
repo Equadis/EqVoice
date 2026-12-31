@@ -65,6 +65,6 @@ So with icons On, something removes a plate that was already showing. Nothing in
 ## How to work on it
 
 - Addon: `D:\EqVoice\eqvoice-addon\EqVoice\` (Lua 5.0: no `...`, no `#`, no `%` operator; run `python tools/lint_lua50.py`). Tests: `luajit eqvoice-addon/tests/run.lua` (2108 passing). App tests: `cd eqvoice-client && python -m pytest -q --ignore=tests/test_e2e_browser.py` (+ the e2e file separately; `test_tray::test_hide_windows...` fails only while the player's real EqVoice engine is running).
-- Build the installer: `python tools/build_installer.py --hub-url wss://eqvoice-signalling-prod.eqvoice.workers.dev/ws --join-code "$(head -1 /d/Octowow/.eco-work/eqvoice-secrets/join-code.txt)"`, copy `dist/EqVoice-Test-Setup-<v>.exe` to `D:\Octowow\.eco-work\release\EqVoice-Setup.exe`.
+- Build the installer: `python tools/build_installer.py --hub-url wss://eqvoice-signalling-prod.eqvoice.workers.dev/ws --join-code "$(head -1 /d/Octowow/.eco-work/eqvoice-secrets/join-code.txt)"`, (or `tools/build-release.ps1`, which does all of it), copy `dist/EqVoice-Setup.exe` to `D:\Octowow\.eco-work\release\EqVoice-Setup.exe`.
 - Install on the player's PC: stop `EqVoice*` processes, copy `build\installer-payload\EqVoice.exe` to `C:\Users\Oliver Duncan\AppData\Local\Programs\EqVoice\`, `robocopy D:\EqVoice\eqvoice-addon\EqVoice D:\Octowow\Interface\AddOns\EqVoice /E`, start it. **The game must `/reload`: addon Lua is read at login.**
 - Do not publish without the player's "publish". Do not put the join code anywhere public.

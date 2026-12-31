@@ -110,8 +110,8 @@ def test_the_icons_sit_right_of_the_name_and_are_not_redrawn_while_nothing_chang
 
 def test_the_window_serves_the_five_icon_pictures_and_nothing_else_by_that_name():
     from eqvoice_client.app import VOICE_PICTURES
-    assert sorted(set(VOICE_PICTURES) - {"eqvoice-icon.png"}) == sorted(p.name for p in UI.glob("voice-*.png")),         "every voice picture in the window folder is served, and only those (and the window's own icon, below)"
-    assert "eqvoice-icon.png" in VOICE_PICTURES and (UI / "eqvoice-icon.png").exists(), "and the window's own icon"
+    assert sorted(set(VOICE_PICTURES) - {"eqvoice-icon.png", "ocean.webp"}) == sorted(p.name for p in UI.glob("voice-*.png")),         "every voice picture in the window folder is served, and only those (and the window's own icon, below)"
+    assert all(n in VOICE_PICTURES and (UI / n).exists() for n in ("eqvoice-icon.png", "ocean.webp")), "and the window's own icon and background"
 
 
 def test_the_noise_gate_rows_follow_the_mode():

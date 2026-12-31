@@ -38,6 +38,7 @@ local function newTexture()
 	local t = { r = 0, g = 0, b = 0, a = 0, shown = true }
 	function t:SetTexture(path) self.path = path end
 	function t:SetVertexColor(r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a end
+	function t:SetGradientAlpha(o, r1, g1, b1, a1, r2, g2, b2, a2) self.grad = { r1, g1, b1, r2, g2, b2 }; self.a = a1 end
 	function t:SetAlpha(a) self.alpha = a end
 	function t:SetTexCoord(l, r, tp, b) self.tc = { l, r, tp, b } end
 	function t:SetWidth(w) self.w = w end
@@ -195,8 +196,9 @@ local function newFrame(name, kind, parent, template)
 	function f:GetRight() return self.layout and (self.layout[3] / self:GetEffectiveScale()) or nil end
 	function f:GetLeft() return self.layout and (self.layout[1] / self:GetEffectiveScale()) or nil end
 	function f:GetBottom() return self.layout and (self.layout[2] / self:GetEffectiveScale()) or nil end
-	function f:CreateTexture()
+	function f:CreateTexture(n, layer)
 		local t = newTexture()
+		t.layer = layer
 		local owner = self
 		function t:GetParent() return owner end
 		self.textures[table.getn(self.textures) + 1] = t

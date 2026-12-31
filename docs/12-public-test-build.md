@@ -52,16 +52,16 @@ eases down to nothing inside 10 yd of the speaker, and the range never exceeds t
 
 ## Installer
 
-`python tools/build_installer.py --hub-url wss://.../ws [--join-code CODE]` writes `dist/EqVoice-Test-Setup-0.4.1.exe` (about 25 MB). It needs
-the hub address; `--allow-no-hub` builds one that cannot connect, for trying the installer.
+`tools/build-release.ps1` builds `dist/EqVoice-Setup.exe` (the native extension, the pinned official ClassicAPI, the program, the setup). It needs the hub's address and join code;
+`python tools/build_installer.py --allow-no-hub` builds one that cannot connect, for trying the installer.
 
-The player double-clicks, picks the game folder only if it cannot be found, and is done. It copies the program to `%LOCALAPPDATA%\Programs\EqVoice`,
-the addon into the game, writes a manifest, registers Settings > Apps and start-with-Windows, and makes Start-menu shortcuts. An upgrade stops the old
-program first and keeps settings. A game folder without `nampower.dll` and `ClassicAPI.dll` (loaded by `dlls.txt`) gets a plain-words warning.
-Uninstall (`EqVoice.exe --uninstall`) removes the addon, its bridge files, shortcuts and registry entries, asks whether to keep settings and logs,
-and deletes its own folder after exiting.
+Setup asks nothing. It finds the game (it opens a folder chooser only when it cannot), waits for an open game to close, copies the program to `%LOCALAPPDATA%\Programs\EqVoice`, the addon and
+the extension into the game, writes a manifest and registers Settings > Apps. An upgrade keeps the settings, and takes away the start-with-Windows entry and the Start-menu shortcuts of 1.0.
+`--silent --game <folder>` does it without a window (EqUpdater); the exit code is 0 done, 1 failed, 2 the game is open, 3 no game folder, 4 not allowed to write.
+`EqVoice.exe --uninstall` removes the addon, the extension, the bridge files and the registry entries, asks whether to keep settings and logs, and deletes its own folder. `--quiet` asks nothing and
+keeps the settings; `--keep-folder` leaves the folder to the caller.
 
-Scratch-test switches: `EQVOICE_SETUP_SILENT`, `_ROOT`, `_WOW`, `_REGBASE`, `_NO_LAUNCH`, `_NO_SHORTCUTS`, `_DATA`.
+Scratch-test switches: `EQVOICE_SETUP_SILENT`, `_ROOT`, `_WOW`, `_REGBASE`, `_NO_REGISTRY`, `_NO_SHORTCUTS`, `_DATA`.
 
 ## The in-game panel (redesigned 2026-11-01)
 
@@ -82,6 +82,10 @@ Opaque charcoal window, flat compact controls, one purple accent, four groups: a
 - The setup wizard, device picker, blocklist and mic-setup windows share the same look.
 
 Not seen in the real game yet: the layout was checked in the test stub (no control overlaps or leaves the window), not on screen.
+
+## 1.1.0 (2026-12)
+
+See `CHANGELOG.md`. The panel, the wizard, the app page and the setup window now have the look of EqUpdater 3.1 (Bubbles); the description above is of the older panel where they differ.
 
 ## 1.0.1 (2026-11)
 

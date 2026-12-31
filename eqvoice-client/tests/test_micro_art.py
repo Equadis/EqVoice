@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ADDON = ROOT / "eqvoice-addon" / "EqVoice"
 sys.path.insert(0, str(ROOT / "tools"))
 
-SIZES = {"MicroUp.tga": (32, 64), "MicroDown.tga": (32, 64), "Logo.tga": (64, 64), "Ocean.tga": (256, 256), "Knob.tga": (16, 16), "VoiceX.tga": (32, 32), "IconClose.tga": (16, 16), "IconDown.tga": (16, 16), "IconLeft.tga": (16, 16), "IconRight.tga": (16, 16),
+SIZES = {"MicroUp.tga": (32, 64), "MicroDown.tga": (32, 64), "Logo.tga": (64, 64), "Knob.tga": (16, 16), "VoiceX.tga": (32, 32),
+         "Round.tga": (32, 32), "Ring.tga": (32, 32), "Bubble.tga": (32, 32),
+         **{"Icon%s.tga" % i: (32, 32) for i in ("Close", "Down", "Left", "Right", "Check", "Mic", "Sound", "Friends", "Chat", "Sliders")},
          "VoiceSpeaking.tga": (32, 32), "VoiceOpen.tga": (32, 32), "VoiceKnown.tga": (32, 32), "VoiceMuted.tga": (32, 32), "VoiceDeafened.tga": (32, 32)}
 
 
@@ -50,7 +52,7 @@ def test_the_frames_leave_the_top_of_the_picture_empty_like_the_real_micro_butto
 
 def test_every_picture_has_something_drawn_and_something_clear():
     for name in sorted(SIZES):
-        if name.startswith("Micro") or name == "Ocean.tga":          # (the window picture is opaque all over)
+        if name.startswith("Micro"):
             continue
         flat = [a for r in alpha_rows(ADDON / name) for a in r]
         assert 0 in flat and 255 in flat, name
@@ -58,7 +60,7 @@ def test_every_picture_has_something_drawn_and_something_clear():
 
 def test_the_panel_and_the_name_icons_use_exactly_these_files():
     used = set()
-    for lua in ("Panel.lua", "Icons.lua"):
+    for lua in ("Panel.lua", "Wizard.lua", "Icons.lua"):
         used |= set(re.findall(r'"(\w+\.tga)"', (ADDON / lua).read_text(encoding="utf-8")))
     assert used == set(SIZES) - {"MicroUp.tga", "MicroDown.tga"}, used            # (the old micro-button frames are no longer drawn with)
 

@@ -125,7 +125,7 @@ do
 	local m = P.Model(Stub.now)
 	eq(m.alive, false, "no app"); eq(m.badge, "NO APP", "badge without the app"); eq(m.level, "off", "level off")
 	check(string.find(m.text, "not running", 1, true), "it says the app is not running")
-	check(m.hint and string.find(m.hint, "Start EqVoice", 1, true), "and what to do")
+	check(m.hint and string.find(m.hint, "restart WoW", 1, true), "and what to do")
 	m = with(1, "level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=80 near=2 conn=1 key=F9 mic=ok")
 	eq(m.badge, "MIC ON", "open mic and fine"); eq(m.vol, 80, "volume"); eq(m.mode, "open", "mode")
 	check(m.color == P.COLORS.ok, "green")

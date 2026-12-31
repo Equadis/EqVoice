@@ -16,20 +16,24 @@
 
 ## Easy install
 
-1. Download **EqVoice-Setup.exe** (button above) and double-click it.
-2. Windows may say "unknown publisher" (it is not code-signed): **More info → Run anyway**.
-3. Answer the few questions it asks. Start WoW. A short in-game setup picks your microphone, speakers and talk key.
+**With [EqUpdater](https://github.com/Equadis/EqUpdater):** open **Mods**, add **EqVoice**, done.
 
-Needs Windows 10 or 11 with Microsoft Edge (already there). Close WoW first if setup says a file is in use. To remove it: **Windows Settings → Apps → EqVoice**.
+**Without it:** close WoW, download **EqVoice-Setup.exe** (button above) and open it. It finds your game, installs and says when it is ready.
+
+Then start WoW the way you always do. **EqVoice starts with the game and closes with it.** A short setup in the game picks your microphone, speakers and talk key.
+
+Windows may warn about an unknown program, because EqVoice is not code-signed. In the blue SmartScreen window choose **More info → Run anyway**. If your antivirus holds the file, allow it there; the source is all in this repository.
+
+Needs Windows 10 or 11 with Microsoft Edge (already there). To remove it: remove the mod in EqUpdater, or **Windows Settings → Apps → EqVoice**.
 
 ## Clean interface
 
-One small panel, in the game's own style. Open it by clicking the icon beside your name or typing `/eqvoice`. Everything is a button or a slider: no hidden menus, no walls of text.
+One small panel in the game, with the look of EqUpdater: blue, bubbles, yellow for what is on. Open it by clicking the icon beside your name or typing `/eqvoice`. Everything is a button, a switch or a slider: no hidden menus, no walls of text.
 
 ## Consent every step of the way
 
-- **Setup asks before it installs anything**, including the game add-on and the small native extension (ClassicAPI and `EqVoice.dll`). Say no and nothing changes.
-- **Starting with Windows is a question, and it is off unless you say yes.** If EqVoice is not running when you play, the game tells you and you start it yourself.
+- **It runs only while you play.** EqVoice does not start with Windows and leaves nothing running when WoW is closed. The game's mod loader loads `EqVoice.dll`, and that starts the program.
+- **What setup adds:** the program in your user folder, and in the game folder the addon, `EqVoice.dll`, its line in `dlls.txt`, and the official ClassicAPI if you do not have one. No administrator rights unless your game folder needs them.
 - **You choose your microphone, speakers and key** in the first-run setup. EqVoice only talks to players who also have it, and only the ones near you.
 - **You decide who you hear.** Mute or block anyone at any time. Turn the icons over heads off with one button.
 - **Nothing leaves your PC unless you send it.** Logs are saved as a zip only when you press **Export Logs**, and hold no audio.

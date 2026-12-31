@@ -7,7 +7,8 @@ Standard library and ctypes only, so the same code runs inside the packaged exe.
     enable_addon(wow)            switch the addon on for every character (the game lists new addons as "disabled" for existing ones)
     read_hub()                   the voice server's address, from hub.txt beside the program or built into it
     make_report(cfg)             a zip of logs for whoever is helping (no passwords, no network addresses)
-    pick_folder(), message(), ask_yes_no()     the few native dialogs setup needs (ctypes: no tkinter, no extra files)
+    install_extension(wow)       EqVoice.dll (and ClassicAPI.dll when the game has none) and their lines in dlls.txt
+    pick_folder(), message(), ask_yes_no()     the few native dialogs (ctypes)
 
 The game folder is the one that holds WoW.exe. OctoWoW is "the game you already play": there is no registry entry that is
 certain to exist for it, so several places are tried before the player is asked.
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from . import __version__
+from . import __version__, procs
 
 log = logging.getLogger("eqvoice.installer")
 
@@ -39,11 +40,12 @@ SKIP_HINTS = ("backup", "_old", "-old", ".old", "bak", "temp", "tmp", "trash", "
 
 
 class InstallError(Exception):
-    """Setup could not finish. ``str(e)`` is written for the player; ``permission`` means "ask for administrator rights"."""
+    """Setup could not finish. ``str(e)`` is written for the player; ``permission`` means Windows protects the folder, ``in_use`` that the
+    game holds the file."""
 
-    def __init__(self, message: str, permission: bool = False):
+    def __init__(self, message: str, permission: bool = False, in_use: bool = False):
         super().__init__(message)
-        self.permission = permission
+        self.permission, self.in_use = permission, in_use
 
 
 # --------------------------------------------------------------------------------------- where things are
@@ -114,8 +116,6 @@ if IS_WINDOWS:
     from . import resources as _res
 
     _k32 = _res._k32
-    _k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
-    _k32.QueryFullProcessImageNameW.restype = wintypes.BOOL
     _k32.GetLogicalDrives.restype = wintypes.DWORD
     _k32.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
     _k32.GetDriveTypeW.restype = wintypes.UINT
@@ -129,32 +129,10 @@ def running_wow_dirs() -> list:
 def running_wow_processes() -> list:
     """One entry per running WoW.exe: its folder, or None when Windows will not say (a game started as administrator, or by a launcher with more rights)."""
     out: list = []
-    if not IS_WINDOWS:
-        return out
-    snap = _k32.CreateToolhelp32Snapshot(_res.TH32CS_SNAPPROCESS, 0)
-    if not snap or snap == _res.INVALID_HANDLE:
-        return out
-    try:
-        e = _res.PROCESSENTRY32W()
-        e.dwSize = ctypes.sizeof(_res.PROCESSENTRY32W)
-        ok = _k32.Process32FirstW(snap, ctypes.byref(e))
-        while ok:
-            if e.szExeFile.lower() == GAME_EXE.lower():
-                d = None
-                h = _k32.OpenProcess(_res.PROCESS_QUERY_LIMITED_INFORMATION, False, e.th32ProcessID)
-                if h:
-                    try:
-                        buf = ctypes.create_unicode_buffer(1024)
-                        size = wintypes.DWORD(1024)
-                        if _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-                            d = Path(buf.value).parent
-                    finally:
-                        _k32.CloseHandle(h)
-                if d is None or d not in out:
-                    out.append(d)
-            ok = _k32.Process32NextW(snap, ctypes.byref(e))
-    finally:
-        _k32.CloseHandle(snap)
+    for _pid, path in procs.find(GAME_EXE):
+        d = Path(path).parent if path else None
+        if d is None or d not in out:
+            out.append(d)
     return out
 
 
@@ -254,88 +232,96 @@ def classicapi_present(wow: Path) -> bool:
     return any(p.is_file() for p in (wow / "ClassicAPI.dll", wow / "Mods" / "ClassicAPI.dll"))
 
 
-def offer_classicapi(wow: Path) -> bool:
-    """Offer official ClassicAPI and the independent EqVoice.dll with consent.
-    Preserve any launcher-managed ClassicAPI and all other mod entries.
-    """
-    import tempfile
-    wow = Path(wow)
-    bundle = bundle_dir()
-    if not bundle:
-        return False
-    official = bundle / "classicapi" / "ClassicAPI.dll"
-    native = bundle / "classicapi" / "EqVoice.dll"
-    if not official.is_file() or not native.is_file():
-        return False
-    classic = wow / "ClassicAPI.dll"
-    eq = wow / "EqVoice.dll"
-    path = wow / "dlls.txt"
+def extension_source() -> Optional[Path]:
+    """The folder with the two DLLs this copy carries (None in a source run)."""
+    b = bundle_dir()
+    d = b / "classicapi" if b else None
+    return d if d and (d / "EqVoice.dll").is_file() and (d / "ClassicAPI.dll").is_file() else None
+
+
+DLL_LIST = "dlls.txt"
+DLL_CACHE = "dlls.txt.cache"                     # VanillaFixes keeps the resolved list here and does not notice an edited dlls.txt
+
+
+def _write_whole(dest: Path, data: bytes) -> None:
+    """The new content or the old one, never half a file."""
+    tmp = dest.with_name(dest.name + ".eqvoice-tmp")
     try:
-        old = path.read_bytes() if path.exists() else b""
-        lines = {line.strip().lower() for line in old.removeprefix(b"\xef\xbb\xbf").splitlines()}
-        need_classic = not classicapi_present(wow)
-        # Never overwrite an existing ClassicAPI.dll, even if its version is old.
-        write_eq = not eq.is_file() or eq.read_bytes() != native.read_bytes()
-        add = []
-        if need_classic or classic.is_file():
-            if b"classicapi.dll" not in lines:
-                add.append(b"ClassicAPI.dll")
-        if b"eqvoice.dll" not in lines:
-            add.append(b"EqVoice.dll")
-        if not need_classic and not write_eq and not add:
-            return False
-        if game_is_open(wow):
-            notice("EqVoice", "Close WoW before installing or updating the EqVoice native extension; then run setup again.")
-            return False
-        if write_eq and file_in_use(eq):
-            notice("EqVoice", "EqVoice.dll in your game folder is in use, so it cannot be updated now. Close WoW completely (check the Task Manager for WoW.exe "
-                              "and any launcher that keeps it open), then run EqVoice setup again.", "warning")
-            return False
-        description = ("Install official ClassicAPI v1.21.1 and the EqVoice.dll extension?" if need_classic
-                       else "Install or update the independent EqVoice.dll extension? Your existing ClassicAPI.dll will not be replaced.")
-        if not ask_yes_no("EqVoice", description + "\n\nThis also enables the required DLLs in dlls.txt. Restart WoW afterwards."):
-            return False
-        # Prepare every payload first. Exclusive creation protects a concurrently installed ClassicAPI.
-        previous_eq = eq.read_bytes() if eq.is_file() else None
-        created_classic = changed_eq = False
-        def atomic_write(dest, data):
-            with tempfile.NamedTemporaryFile(dir=wow, delete=False) as f:
-                temp = Path(f.name)
-                f.write(data)
-            try:
-                temp.replace(dest)
-            finally:
-                temp.unlink(missing_ok=True)
-        try:
-            if need_classic:
-                data = official.read_bytes()
-                with classic.open("xb") as f:
-                    created_classic = True
-                    f.write(data)
-            if write_eq:
-                atomic_write(eq, native.read_bytes())
-                changed_eq = True
-            if add:
-                updated = old + (b"\r\n" if old and not old.endswith((b"\n", b"\r")) else b"")
-                updated += b"\r\n".join(add) + b"\r\n"
-                atomic_write(path, updated)
-        except OSError:
-            if created_classic:
-                classic.unlink(missing_ok=True)
-            if changed_eq:
-                if previous_eq is None:
-                    eq.unlink(missing_ok=True)
-                else:
-                    atomic_write(eq, previous_eq)
-            raise
-    except PermissionError as e:
-        notice("EqVoice", "The EqVoice native extension could not be installed: a file in the game folder is in use or protected (%s). Close WoW completely and "
-                          "run EqVoice setup again. Nothing was changed." % (getattr(e, "filename", None) or e), "warning")
-        return False
+        tmp.write_bytes(data)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _dll_lines(wow: Path) -> tuple:
+    """dlls.txt as it is, and the set of names it lists (lower case)."""
+    path = Path(wow) / DLL_LIST
+    old = path.read_bytes() if path.exists() else b""
+    return old, {line.strip().lower() for line in old.removeprefix(b"\xef\xbb\xbf").splitlines()}
+
+
+def install_extension(wow: Path, src: Optional[Path] = None) -> list:
+    """Put EqVoice.dll into the game folder and list it in dlls.txt, which is how the game's mod loader finds it (and how EqVoice starts with
+    the game). ClassicAPI.dll is added only when the game has none; one that is there, however old, belongs to somebody else. Every other line
+    of dlls.txt stays. Returns the names written. All of it or none of it: a failure puts back what was there."""
+    wow, src = Path(wow), Path(src) if src else extension_source()
+    if src is None:
+        return []
+    eq, classic, listing = wow / "EqVoice.dll", wow / "ClassicAPI.dll", wow / DLL_LIST
+    written, undo = [], []
+    try:
+        old, names = _dll_lines(wow)
+        data = (src / "EqVoice.dll").read_bytes()
+        if file_in_use(eq) and eq.read_bytes() != data:
+            raise InstallError("Close WoW completely first: it is using EqVoice.dll.", in_use=True)
+        if not classicapi_present(wow):
+            undo.append((classic, None))
+            _write_whole(classic, (src / "ClassicAPI.dll").read_bytes())
+            written.append(classic.name)
+        before = eq.read_bytes() if eq.is_file() else None
+        if before != data:
+            undo.append((eq, before))
+            _write_whole(eq, data)
+            written.append(eq.name)
+        add = [n for n in ("ClassicAPI.dll", "EqVoice.dll") if (wow / n).is_file() and n.lower().encode() not in names]
+        if add:
+            _write_whole(listing, old + (b"\r\n" if old and not old.endswith((b"\n", b"\r")) else b"") + b"".join(n.encode() + b"\r\n" for n in add))
+            (wow / DLL_CACHE).unlink(missing_ok=True)
+            written.append(DLL_LIST)
     except OSError as e:
-        notice("EqVoice", "Native extension installation failed: %s" % e, "error")
+        for path, was in undo:
+            try:
+                path.unlink(missing_ok=True) if was is None else _write_whole(path, was)
+            except OSError:
+                log.exception("could not put %s back", path)
+        raise InstallError("EqVoice could not write %s into your game folder: %s." % (Path(getattr(e, "filename", None) or eq).name, e.strerror or e),
+                           permission=isinstance(e, PermissionError)) from e
+    return written
+
+
+def remove_extension(wow: Path) -> bool:
+    """Take EqVoice.dll and its line in dlls.txt away again. ClassicAPI.dll stays: other addons use it. Raises OSError when the game holds the file."""
+    wow = Path(wow)
+    eq, listing = wow / "EqVoice.dll", wow / DLL_LIST
+    old, names = _dll_lines(wow)
+    if b"eqvoice.dll" in names:                                    # the line first: a listed file that is missing is an error in the game
+        bom = b"\xef\xbb\xbf" if old.startswith(b"\xef\xbb\xbf") else b""
+        _write_whole(listing, bom + b"".join(ln for ln in old[len(bom):].splitlines(keepends=True) if ln.strip().lower() != b"eqvoice.dll"))
+        (wow / DLL_CACHE).unlink(missing_ok=True)
+    had = eq.is_file()
+    eq.unlink(missing_ok=True)
+    return had or b"eqvoice.dll" in names
+
+
+def writable(wow: Path) -> bool:
+    """May this program write into the game folder (Program Files needs administrator rights)? Found out by doing it."""
+    probe = Path(wow) / "eqvoice-write-test.tmp"
+    try:
+        probe.write_bytes(b"")
+        probe.unlink()
+        return True
+    except OSError:
         return False
-    return True
 
 
 # ------------------------------------------------------------------------------------------- the addon
@@ -370,8 +356,7 @@ def install_addon(wow: Path, src: Optional[Path] = None) -> InstallResult:
             if not f.is_file():
                 continue
             rel = f.relative_to(src)
-            if len(rel.parts) == 1:
-                wanted.add(f.name)
+            wanted.add(rel)
             res.files += 1
             data = f.read_bytes()
             target = dst / rel
@@ -379,8 +364,8 @@ def install_addon(wow: Path, src: Optional[Path] = None) -> InstallResult:
             if not target.exists() or target.read_bytes() != data:
                 target.write_bytes(data)
                 res.changed += 1
-        for old in dst.iterdir():
-            if old.is_file() and old.suffix.lower() in (".lua", ".toc") and old.name not in wanted:
+        for old in sorted(dst.rglob("*")):
+            if old.is_file() and old.suffix.lower() in (".lua", ".toc", ".tga", ".ttf") and old.relative_to(dst) not in wanted:
                 old.unlink()
                 res.removed += 1
     except PermissionError as e:

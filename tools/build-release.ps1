@@ -6,8 +6,9 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 function Assert-Exit([string]$Step) { if ($LASTEXITCODE -ne 0) { throw "$Step failed ($LASTEXITCODE)" } }
-$version = "0.7.4"
-$nativeBuild = Join-Path $PWD "build\native-v074"
+$version = (python -c "import sys; sys.path.insert(0, 'eqvoice-client'); import eqvoice_client; print(eqvoice_client.__version__)").Trim()
+Assert-Exit "Read version"
+$nativeBuild = Join-Path $PWD "build\native"
 cmake -S classicapi-extension -B "$nativeBuild" -A Win32
 Assert-Exit "CMake configure"
 cmake --build "$nativeBuild" --config Release
@@ -23,12 +24,15 @@ $joinCode = (Get-Content $JoinCodeFile -TotalCount 1).Trim()
 if (!$joinCode) { throw "Voice hub join code missing" }
 python tools/build_installer.py --hub-url "$HubUrl" --join-code "$joinCode"
 Assert-Exit "Installer build"
-Copy-Item "dist\EqVoice-Test-Setup-$version.exe" "dist\EqVoice-Setup.exe" -Force
 Get-FileHash "dist\EqVoice-Setup.exe" -Algorithm SHA256
 if ($Publish) {
     if ((Read-Host "Confirm Windows and two-player in-game checks passed. Type PUBLISH") -ne "PUBLISH") { throw "Publication cancelled" }
+    # the newest section of CHANGELOG.md is what the release says
+    $notes = [regex]::Match((Get-Content CHANGELOG.md -Raw), "(?ms)^## $([regex]::Escape($version)).*?\r?\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
+    if (!$notes) { throw "CHANGELOG.md has no section for $version" }
+    $notes | Out-File "build\release-notes.md" -Encoding utf8
     $commit = (git rev-parse HEAD).Trim()
     Assert-Exit "Resolve release commit"
-    gh release create "v$version" "dist\EqVoice-Setup.exe" --target "$commit" --prerelease --title "EqVoice v$version" --notes "Experimental native overhead icons; independent EqVoice.dll and official ClassicAPI dependency."
+    gh release create "v$version" "dist\EqVoice-Setup.exe" --target "$commit" --title "EqVoice v$version" --notes-file "build\release-notes.md"
     Assert-Exit "Publish release"
 }

@@ -1,23 +1,24 @@
-"""The one-click installer, and the uninstaller.
+"""The installer, and the uninstaller. The installer asks nothing.
 
-``EqVoice-Test-Setup-<version>.exe`` is a program that carries EqVoice.exe and the addon inside it and does, with one question and one message at the end:
+``EqVoice-Setup.exe`` carries the program, the addon and the game extension inside it and, in one go:
 
-  1. finds the OctoWoW folder (a running game, the registry, the usual places; asks only if none of them has it)
-  2. checks that Edge or Chrome is there (the voice engine is a browser kept out of sight; Windows 10 and 11 have Edge) and that the game starts
-     with the two mods EqVoice cannot work without (nampower.dll and ClassicAPI.dll)
-  3. stops a running EqVoice (an upgrade), copies the program into %LOCALAPPDATA%\\Programs\\EqVoice, the addon into the game, and switches the
-     addon on for every character
-  4. registers it: Settings > Apps (so it can be uninstalled), a Start menu folder, and, only if the player says yes in the one question setup asks, start with Windows
-  5. starts it, and says in one message where it lives (the system tray) and what to expect in the game
+  1. finds the game folder (``--game``, a saved one, the registry, the usual places; a folder chooser opens only if none of them has it) and, if the
+     game is open, waits until it is closed: the game holds the files that have to be replaced
+  2. ends a running EqVoice (an upgrade) and puts the program into %LOCALAPPDATA%\\Programs\\EqVoice
+  3. puts the addon and the extension (EqVoice.dll, and ClassicAPI.dll if the game has none) into the game, and switches the addon on for every character
+  4. registers the program in Settings > Apps, so it can be uninstalled
 
-Nothing is asked about paths or settings. Settings live in the game. An upgrade over an earlier test build keeps the player's settings and logs.
+Nothing is set to start with Windows, and an entry that an older EqVoice left there is removed. EqVoice.dll starts the program when the game starts, and
+the program ends when the game does. An upgrade keeps the player's settings and logs.
 
-``EqVoice.exe --uninstall`` (what Settings > Apps runs) takes it all away again: the program, the addon, the bridge files in the game's
-CustomData, the registry entries and shortcuts; it asks whether to keep the settings and logs.
+``--silent --game <folder>`` is how EqUpdater runs it: no window, and the exit code says how it went (EXIT_*). ``EQVOICE_SETUP_*`` environment variables
+point the exe's own test at scratch folders.
+
+``EqVoice.exe --uninstall`` (what Settings > Apps runs) takes it all away again: the program, the addon, the extension, the bridge files in the game's
+CustomData, the registry entries; it asks whether to keep the settings and logs. ``--quiet`` asks nothing and keeps them.
 
 The functions take every path and registry location as an argument so that the tests can run the whole thing in a scratch folder and a scratch registry
-key without touching the real ones. The setup program itself has no switches a player needs; ``EQVOICE_SETUP_*`` environment variables do the same for
-the exe's own test (silent: no message boxes; a given game folder; no launch).
+key without touching the real ones.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional
 
-from . import __version__, browser, installer
+from . import __version__, browser, installer, procs
 
 log = logging.getLogger("eqvoice.setup")
 
@@ -44,10 +45,15 @@ MANIFEST = "install.json"
 UNINSTALL_ROOT = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 RUN_ROOT = r"Software\Microsoft\Windows\CurrentVersion\Run"
 MODS = ("nampower.dll", "ClassicAPI.dll", "EqVoice.dll")                  # without these the game gives EqVoice neither files nor name lookups
+EXIT_OK, EXIT_FAILED, EXIT_GAME_OPEN, EXIT_NO_GAME, EXIT_DENIED = 0, 1, 2, 3, 4      # EqUpdater reads these (equpdater/core/program_mod.py)
 
 
 class SetupError(Exception):
-    pass
+    """In words a player can read, with the exit code that says the same to EqUpdater."""
+
+    def __init__(self, text: str, code: int = EXIT_FAILED):
+        super().__init__(text)
+        self.code = code
 
 
 # ------------------------------------------------------------------------------------------------- where things go
@@ -63,6 +69,7 @@ def default_data_dir() -> Path:
 
 
 def start_menu_dir() -> Path:
+    """Where EqVoice 1.0 put its shortcuts. There are none now: the program starts with the game."""
     base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "EqVoice"
 
@@ -86,10 +93,9 @@ def missing_mods(wow: Path) -> List[str]:
     return out
 
 
-def mods_text(wow: Path, missing: List[str]) -> str:
-    return ("Your game folder does not look ready for EqVoice:\n\n  %s\n\n  %s\n\n"
-            "EqVoice needs the OctoWoW client to start with these (the OctoWoW launcher does that). Without them nobody near you can be found. "
-            "Setup will go on; start the game the way you normally play OctoWoW." % (wow, "\n  ".join(missing)))
+def mods_text(missing: List[str]) -> str:
+    return ("The game does not load everything EqVoice needs yet: %s. Start it with a launcher that brings these (EqUpdater or the OctoWoW launcher)."
+            % ", ".join(missing))
 
 
 # ------------------------------------------------------------------------------------------------- the manifest
@@ -100,7 +106,7 @@ class Manifest:
     install_dir: str
     wow_dir: str = ""
     addon_dir: str = ""
-    start_menu: str = ""
+    start_menu: str = ""                           # (1.0: the folder of its shortcuts)
     data_dir: str = ""
     time: float = 0.0
 
@@ -123,42 +129,30 @@ def _winreg():
     return winreg
 
 
-def autostart_enabled(run_root: str = RUN_ROOT) -> bool:
-    """Is EqVoice already set to start with Windows (an upgrade keeps what the player chose)?"""
+def remove_autostart(run_root: str = RUN_ROOT) -> bool:
+    """Take away the "start with Windows" entry an older EqVoice made. Nothing makes one now."""
     try:
         w = _winreg()
-        with w.OpenKey(w.HKEY_CURRENT_USER, run_root, 0, w.KEY_READ) as k:
-            w.QueryValueEx(k, APP_KEY)
+        with w.OpenKey(w.HKEY_CURRENT_USER, run_root, 0, w.KEY_SET_VALUE) as k:
+            w.DeleteValue(k, APP_KEY)
         return True
     except OSError:
         return False
 
 
-def write_registration(manifest: Manifest, uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT, autostart: bool = False) -> None:
-    """Settings > Apps entry (current user: no administrator needed), and start with Windows only when ``autostart`` (the run entry matches the choice)."""
+def write_registration(manifest: Manifest, uninstall_root: str = UNINSTALL_ROOT) -> None:
+    """The Settings > Apps entry (current user: no administrator needed). EqVoice.dll reads InstallLocation from it to start the program."""
     w = _winreg()
     exe = str(Path(manifest.install_dir) / EXE_NAME)
     with w.CreateKeyEx(w.HKEY_CURRENT_USER, uninstall_root + "\\" + APP_KEY, 0, w.KEY_WRITE) as k:
         for name, value in (("DisplayName", "EqVoice"), ("DisplayVersion", manifest.version), ("Publisher", "EqVoice"),
-                            ("InstallLocation", manifest.install_dir), ("DisplayIcon", exe),
+                            ("InstallLocation", manifest.install_dir), ("DisplayIcon", exe), ("URLInfoAbout", "https://github.com/Equadis/EqVoice"),
                             ("UninstallString", '"%s" --uninstall' % exe), ("QuietUninstallString", '"%s" --uninstall --quiet' % exe)):
             w.SetValueEx(k, name, 0, w.REG_SZ, value)
         w.SetValueEx(k, "NoModify", 0, w.REG_DWORD, 1)
         w.SetValueEx(k, "NoRepair", 0, w.REG_DWORD, 1)
-        try:
-            size_kb = int(Path(exe).stat().st_size / 1024)
-        except OSError:
-            size_kb = 0
-        w.SetValueEx(k, "EstimatedSize", 0, w.REG_DWORD, size_kb)
-    if autostart:
-        with w.CreateKeyEx(w.HKEY_CURRENT_USER, run_root, 0, w.KEY_WRITE) as k:
-            w.SetValueEx(k, APP_KEY, 0, w.REG_SZ, '"%s"' % exe)
-    else:
-        try:
-            with w.OpenKey(w.HKEY_CURRENT_USER, run_root, 0, w.KEY_SET_VALUE) as k:
-                w.DeleteValue(k, APP_KEY)
-        except OSError:
-            pass
+        size = sum(f.stat().st_size for f in Path(manifest.install_dir).rglob("*") if f.is_file())
+        w.SetValueEx(k, "EstimatedSize", 0, w.REG_DWORD, size // 1024)
 
 
 def remove_registration(uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT) -> None:
@@ -167,11 +161,7 @@ def remove_registration(uninstall_root: str = UNINSTALL_ROOT, run_root: str = RU
         w.DeleteKey(w.HKEY_CURRENT_USER, uninstall_root + "\\" + APP_KEY)
     except OSError:
         pass
-    try:
-        with w.OpenKey(w.HKEY_CURRENT_USER, run_root, 0, w.KEY_SET_VALUE) as k:
-            w.DeleteValue(k, APP_KEY)
-    except OSError:
-        pass
+    remove_autostart(run_root)
 
 
 def registered_manifest_dir(uninstall_root: str = UNINSTALL_ROOT) -> Optional[Path]:
@@ -184,68 +174,73 @@ def registered_manifest_dir(uninstall_root: str = UNINSTALL_ROOT) -> Optional[Pa
         return None
 
 
-def make_shortcut(link: Path, target: Path, args: str = "", description: str = "") -> bool:
-    """A .lnk through Windows' own scripting object (no extra package)."""
-    link.parent.mkdir(parents=True, exist_ok=True)
-    esc = lambda s: str(s).replace("'", "''")                                           # noqa: E731
-    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('%s'); $s.TargetPath = '%s'; $s.Arguments = '%s'; "
-              "$s.WorkingDirectory = '%s'; $s.Description = '%s'; $s.IconLocation = '%s,0'; $s.Save()"
-              % (esc(link), esc(target), esc(args), esc(Path(target).parent), esc(description), esc(target)))
-    try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, timeout=30,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        if r.returncode != 0:
-            log.warning("shortcut %s failed: %s", link.name, (r.stderr or b"").decode("utf-8", "replace")[:300])
-        return r.returncode == 0 and link.exists()
-    except (OSError, subprocess.TimeoutExpired):
+def remove_shortcuts(menu_dir: Path) -> bool:
+    """The Start menu folder of EqVoice 1.0, if it is that."""
+    if not (Path(menu_dir) / "EqVoice.lnk").is_file():
         return False
+    shutil.rmtree(menu_dir, ignore_errors=True)
+    return True
 
 
 # ------------------------------------------------------------------------------------------------- processes
 
-def stop_running(install_dir: Optional[Path] = None, wait_s: float = 8.0, keep_pid: Optional[int] = None) -> int:
-    """End every running EqVoice.exe (and its hidden browser): an upgrade or an uninstall cannot replace a program that is running.
-    Returns how many were running. With ``install_dir`` only the programs started from that folder are touched."""
-    if sys.platform != "win32":
+def stop_running(install_dir: Path, wait_s: float = 8.0, signal_name: str = procs.STOP_EVENT) -> int:
+    """End every EqVoice.exe that runs from ``install_dir``: a program that is running cannot be replaced or removed. It is asked first, so that it
+    leaves the voice properly; one that does not answer (1.0 cannot) is ended with its hidden browser. Returns how many were running."""
+    here = os.path.normcase(os.path.abspath(str(install_dir)))
+    running = [procs.Process(pid) for pid, path in procs.find(EXE_NAME)
+               if pid not in (os.getpid(), os.getppid()) and path and os.path.normcase(os.path.dirname(path)) == here]
+    if not running:
         return 0
-    script = "Get-CimInstance Win32_Process -Filter \"Name='%s'\" | ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }" % EXE_NAME
+    ask = procs.StopSignal(signal_name)
     try:
-        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True, timeout=30,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return 0
-    pids = []
-    for line in out.splitlines():
-        pid, _, path = line.strip().partition("|")
-        if not pid.isdigit() or int(pid) in (os.getpid(), os.getppid(), keep_pid):          # (a one-file exe is two processes: this one and the one that started it)
-            continue
-        if install_dir is not None and path and Path(path).resolve().parent != Path(install_dir).resolve():
-            continue
-        pids.append(int(pid))
-    for pid in pids:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    end = time.time() + wait_s
-    while pids and time.time() < end:
-        alive = subprocess.run(["tasklist", "/FI", "PID eq %d" % pids[0], "/NH"], capture_output=True, text=True,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        if str(pids[0]) not in alive:
-            break
-        time.sleep(0.3)
-    return len(pids)
+        ask.ask()
+        end = time.monotonic() + wait_s
+        while time.monotonic() < end and any(p.alive() for p in running):
+            time.sleep(0.1)
+        for p in running:
+            if p.alive():
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                p.alive(5.0)
+    finally:
+        ask.close(take_back=True)
+        for p in running:
+            p.close()
+    return len(running)
 
 
-def _copy_with_retry(src: Path, dst: Path, seconds: float = 8.0) -> None:
-    end = time.time() + seconds
+def _retry(what: Callable[[], object], seconds: float = 8.0) -> None:
+    """An antivirus that is still reading a new file holds it for a moment."""
+    end = time.monotonic() + seconds
     while True:
         try:
-            tmp = dst.with_name(dst.name + ".new")
-            shutil.copyfile(src, tmp)
-            os.replace(tmp, dst)
+            what()
             return
         except PermissionError:
-            if time.time() > end:
+            if time.monotonic() > end:
                 raise
             time.sleep(0.4)
+
+
+def _put_program(payload: Path, install_dir: Path, extra: dict) -> None:
+    """The new program folder in place of the old one: it is complete before the old one is moved away, and the old one comes back if that fails."""
+    new, old = install_dir.with_name(install_dir.name + ".new"), install_dir.with_name(install_dir.name + ".old")
+    for d in (new, old):
+        shutil.rmtree(d, ignore_errors=True)
+    install_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(payload, new, copy_function=shutil.copyfile)
+    for name, data in extra.items():
+        (new / name).write_bytes(data)
+    had = install_dir.exists()
+    if had:
+        _retry(lambda: os.replace(install_dir, old))
+    try:
+        _retry(lambda: os.replace(new, install_dir))
+    except OSError:
+        if had:
+            os.replace(old, install_dir)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
 
 
 # ------------------------------------------------------------------------------------------------- install
@@ -256,44 +251,54 @@ class InstallReport:
     upgraded: bool = False
     addon: str = ""
     enabled: str = ""
+    extension: List[str] = field(default_factory=list)
+    autostart_removed: bool = False
     warnings: List[str] = field(default_factory=list)
-    shortcuts: bool = False
-    autostart: bool = False
+
+    def words(self) -> str:
+        return "; ".join(["EqVoice %s %s" % (self.manifest.version, "updated" if self.upgraded else "installed"), self.addon, self.enabled,
+                          "game files written: %s" % (", ".join(self.extension) or "none")]
+                         + (["the old start-with-Windows entry removed"] if self.autostart_removed else []) + self.warnings)
 
 
-def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[Path] = None, hub_txt: Optional[Path] = None,
-            uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT, menu_dir: Optional[Path] = None, data_dir: Optional[Path] = None,
-            autostart: bool = False, registry: bool = True, stop: Callable[[Path], int] = lambda d: stop_running(d)) -> InstallReport:
-    """Put EqVoice in place. ``payload`` is the EqVoice.exe to install. Raises SetupError (with words a player can read) if it cannot."""
-    install_dir, wow = Path(install_dir), Path(wow)
-    if not Path(payload).exists():
+def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[Path] = None, extension_src: Optional[Path] = None,
+            hub_txt: Optional[Path] = None, uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT, menu_dir: Optional[Path] = None,
+            data_dir: Optional[Path] = None, registry: bool = True, stop: Callable[[Path], int] = stop_running,
+            step: Callable[[float, str], None] = lambda fraction, text: None) -> InstallReport:
+    """Put EqVoice in place. ``payload`` is the folder of the program to install. Raises SetupError if it cannot. ``step`` hears how far it is."""
+    install_dir, wow, payload = Path(install_dir), Path(wow), Path(payload)
+    if not (payload / EXE_NAME).is_file():
         raise SetupError("The setup file is damaged: EqVoice.exe is missing from it. Download it again.")
-    previous = Manifest.load(install_dir / MANIFEST)
-    rep = InstallReport(Manifest(__version__, str(install_dir), wow_dir=str(wow), data_dir=str(data_dir or default_data_dir()),
-                                 start_menu=str(menu_dir) if menu_dir else "", time=time.time()), upgraded=previous is not None or (install_dir / EXE_NAME).exists())
-    stop(install_dir)                                                                          # (the addon can be copied into an open game: /reload loads it)
+    if installer.game_is_open(wow):
+        raise SetupError("Close WoW first: it is using the files that have to be replaced.", EXIT_GAME_OPEN)
+    rep = InstallReport(Manifest(__version__, str(install_dir), wow_dir=str(wow), data_dir=str(data_dir or default_data_dir()), time=time.time()),
+                        upgraded=(install_dir / EXE_NAME).exists())
+    step(0.05, "Getting ready…")
+    stop(install_dir)
+    step(0.15, "Copying EqVoice…")
+    extra = {"VERSION": ("%s\n" % BUILD_LABEL).encode()}
+    if hub_txt is not None and Path(hub_txt).exists():
+        extra["hub.txt"] = Path(hub_txt).read_bytes()
     try:
-        install_dir.mkdir(parents=True, exist_ok=True)
-        _copy_with_retry(Path(payload), install_dir / EXE_NAME)
-        if hub_txt is not None and Path(hub_txt).exists():
-            shutil.copyfile(hub_txt, install_dir / "hub.txt")
-        (install_dir / "VERSION").write_text("%s\n" % BUILD_LABEL, encoding="utf-8")
+        _put_program(payload, install_dir, extra)
     except OSError as e:
-        raise SetupError("EqVoice could not be copied to %s (%s). Close EqVoice if it is running, and try again." % (install_dir, e)) from e
+        raise SetupError("EqVoice could not be copied to %s: %s." % (install_dir, e.strerror or e), EXIT_DENIED if isinstance(e, PermissionError) else EXIT_FAILED) from e
     try:
+        step(0.65, "Adding it to the game…")
+        rep.extension = installer.install_extension(wow, extension_src)
         res = installer.install_addon(wow, addon_src)
     except installer.InstallError as e:
-        raise SetupError(str(e)) from e
+        raise SetupError(str(e), EXIT_GAME_OPEN if e.in_use else EXIT_DENIED if e.permission else EXIT_FAILED) from e
     rep.addon = res.words()
     rep.manifest.addon_dir = str(res.folder)
     rep.enabled = installer.enable_addon(wow).words()
+    step(0.9, "Finishing…")
     missing = missing_mods(wow)
     if missing:
-        rep.warnings.append(mods_text(wow, missing))
+        rep.warnings.append(mods_text(missing))
     if not browser.find_browser(None):
-        rep.warnings.append("EqVoice needs Microsoft Edge or Google Chrome to carry the voice, and neither was found. Windows 10 and 11 come with Edge: "
-                            "run Windows Update, or install Edge, and EqVoice will start working by itself.")
-    # the game's folder is the one thing the program would otherwise have to ask for again
+        rep.warnings.append("EqVoice needs Microsoft Edge or Google Chrome to carry the voice, and neither was found. Install Edge.")
+    # the game's folder is the one thing the program would otherwise have to look for
     try:
         cfgdir = Path(data_dir or default_data_dir())
         cfgdir.mkdir(parents=True, exist_ok=True)
@@ -304,45 +309,43 @@ def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[
     except (OSError, ValueError, TypeError) as e:
         log.warning("could not save the game folder in the settings: %s", e)
     rep.manifest.save(install_dir / MANIFEST)
-    rep.autostart = bool(autostart)
     if registry:
-        write_registration(rep.manifest, uninstall_root, run_root, autostart)
+        write_registration(rep.manifest, uninstall_root)
+        rep.autostart_removed = remove_autostart(run_root)
     if menu_dir is not None:
-        exe = install_dir / EXE_NAME
-        ok1 = make_shortcut(Path(menu_dir) / "EqVoice.lnk", exe, "", "EqVoice voice chat (runs in the system tray)")
-        ok2 = make_shortcut(Path(menu_dir) / "Uninstall EqVoice.lnk", exe, "--uninstall", "Remove EqVoice")
-        rep.shortcuts = ok1 and ok2
+        remove_shortcuts(Path(menu_dir))
+    step(1.0, "Done.")
     return rep
 
 
-def final_text(rep: InstallReport) -> str:
-    head = "EqVoice %s is %s." % (rep.manifest.version, "updated" if rep.upgraded else "installed")
-    how = ("and starts with Windows. There is nothing to open." if rep.autostart else
-           "It does not start with Windows: open EqVoice from the Start menu before you play (the game reminds you if it is not running).")
-    body = ("\n\nIt runs in the system tray (the little icons by the clock; Windows may keep a new one under the ^ arrow: drag it out to keep it in view) "
-            + how + "\n\nNow start WoW. A short setup appears in the game the first time: your microphone, "
-            "your speakers and the key you press to talk. Afterwards, click the microphone beside your name, or type /eqvoice, to change anything.")
-    warn = "".join("\n\n" + w for w in rep.warnings)
-    tail = "\n\nTo remove it: Settings > Apps > EqVoice."
-    return head + body + warn + tail
+READY = ("Start WoW the way you always do. EqVoice starts with it and closes with it.\n"
+         "The first time, a short setup in the game helps you with your microphone.")
 
 
 # ------------------------------------------------------------------------------------------------- uninstall
 
 def uninstall(install_dir: Path, *, keep_data: bool = True, uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT,
-              menu_dir: Optional[Path] = None, data_dir: Optional[Path] = None, stop: Callable[[Path], int] = lambda d: stop_running(d),
+              menu_dir: Optional[Path] = None, data_dir: Optional[Path] = None, stop: Callable[[Path], int] = stop_running,
               delete_install_dir: bool = True) -> List[str]:
-    """Take EqVoice away. Returns what was done, as lines. The install folder is removed last and, if it holds the running uninstaller, after
-    this program has ended (``delete_install_dir`` False leaves that to the caller)."""
+    """Take EqVoice away. Returns what was done, as lines. Raises SetupError, with nothing changed, while the game holds EqVoice's file. The install
+    folder is removed last and, if it holds the running uninstaller, after this program has ended (``delete_install_dir`` False leaves it to the
+    caller). A folder without EqVoice's own install record is never removed: it is somebody's download or build folder."""
     install_dir = Path(install_dir)
     done: List[str] = []
     m = Manifest.load(install_dir / MANIFEST)
+    if m and m.wow_dir:
+        if installer.game_is_open(Path(m.wow_dir)):
+            raise SetupError("Close WoW first: it is using EqVoice's files.", EXIT_GAME_OPEN)
+        try:
+            if installer.remove_extension(Path(m.wow_dir)):
+                done.append("EqVoice.dll removed from the game")
+        except OSError as e:
+            raise SetupError("EqVoice.dll could not be removed from your game folder: %s." % (e.strerror or e), EXIT_DENIED) from e
     stop(install_dir)
     remove_registration(uninstall_root, run_root)
     done.append("registry entries removed")
     menu = Path(menu_dir) if menu_dir is not None else (Path(m.start_menu) if m and m.start_menu else None)
-    if menu is not None and menu.exists():
-        shutil.rmtree(menu, ignore_errors=True)
+    if menu is not None and remove_shortcuts(menu):
         done.append("Start menu folder removed")
     if m and m.addon_dir and Path(m.addon_dir).exists():
         shutil.rmtree(m.addon_dir, ignore_errors=True)
@@ -363,7 +366,7 @@ def uninstall(install_dir: Path, *, keep_data: bool = True, uninstall_root: str 
     if not keep_data and data.exists():
         shutil.rmtree(data, ignore_errors=True)
         done.append("settings and logs removed")
-    if delete_install_dir and install_dir.exists():
+    if delete_install_dir and m is not None:
         shutil.rmtree(install_dir, ignore_errors=True)
         if install_dir.exists():
             _delete_later(install_dir)
@@ -385,110 +388,92 @@ def _delete_later(path: Path) -> None:
 
 # ------------------------------------------------------------------------------------------------- the programs
 
-def _silent() -> bool:
-    return bool(os.environ.get("EQVOICE_SETUP_SILENT"))
-
-
-def _say(text: str, kind: str = "info") -> None:
-    if _silent():
-        log.info("%s", text)
-    else:
-        installer.message(TITLE, text, kind)
-
-
 def bundled(name: str) -> Optional[Path]:
-    """A file that setup carries inside itself (PyInstaller's folder), or beside the script in a source run."""
-    base = installer.bundle_dir()
-    if base is not None and (Path(base) / name).exists():
-        return Path(base) / name
-    here = Path(__file__).resolve().parent.parent.parent / "dist" / name
-    return here if here.exists() else None
+    """Something that setup carries inside itself (PyInstaller's folder), or that a build left in dist/ (a source run)."""
+    for base in (installer.bundle_dir(), Path(__file__).resolve().parent.parent.parent / "dist"):
+        if base is not None and (Path(base) / name).exists():
+            return Path(base) / name
+    return None
+
+
+def _option(argv: list, name: str) -> str:
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ""
+
+
+def _saved_game(data: Path) -> str:
+    try:
+        return str(json.loads((data / "config.json").read_text(encoding="utf-8")).get("bridge", {}).get("wow_dir", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def do_setup(game: str = "", ask: Optional[Callable[[], Optional[Path]]] = None, step: Callable[[float, str], None] = lambda f, t: None,
+             wait_for_close: Optional[Callable[[Path], None]] = None) -> InstallReport:
+    """The whole installation, for the window and for the silent run. ``ask`` chooses the game folder when it cannot be found; ``wait_for_close``
+    returns once the game is closed (a silent run has neither: it says so with its exit code)."""
+    env = os.environ
+    reg_base = env.get("EQVOICE_SETUP_REGBASE")                                       # tests: a scratch key instead of the real ones
+    data = Path(env.get("EQVOICE_SETUP_DATA") or default_data_dir())
+    payload = bundled("payload/EqVoice") or bundled("EqVoice")
+    if payload is None:
+        raise SetupError("This setup file is damaged: EqVoice is missing from it. Please download it again.")
+    if game:
+        wow = Path(game) if installer.is_wow_dir(Path(game)) else None
+    else:
+        step(0.0, "Looking for your game…")
+        wow = installer.find_wow_dir(_saved_game(data), ask=ask)
+    if wow is None:
+        raise SetupError("EqVoice needs your game folder, the one with WoW.exe. Nothing was installed.", EXIT_NO_GAME)
+    if wait_for_close is not None:
+        wait_for_close(wow)
+    if not installer.writable(wow):
+        if ask is not None and not installer.is_admin() and installer.relaunch_as_admin(["--game", str(wow)]):       # Windows asks; EqVoice does not
+            raise SystemExit(EXIT_OK)
+        raise SetupError("Windows does not let EqVoice write into your game folder:\n%s" % wow, EXIT_DENIED)
+    rep = install(payload, Path(env.get("EQVOICE_SETUP_ROOT") or default_install_dir()), wow, hub_txt=bundled("payload/hub.txt"),
+                  addon_src=bundled("addon/EqVoice"), registry=not env.get("EQVOICE_SETUP_NO_REGISTRY"),
+                  uninstall_root=(reg_base + r"\Uninstall") if reg_base else UNINSTALL_ROOT, run_root=(reg_base + r"\Run") if reg_base else RUN_ROOT,
+                  menu_dir=None if env.get("EQVOICE_SETUP_NO_SHORTCUTS") else start_menu_dir(), data_dir=data, step=step)
+    log.info("%s", rep.words())
+    return rep
 
 
 def run_setup(argv: Optional[list] = None) -> int:
-    """What a double-click on EqVoice-Test-Setup does."""
+    """What a double-click on EqVoice-Setup.exe does; ``--silent`` does the same without a window."""
     argv = list(argv or [])
-    root = Path(os.environ.get("EQVOICE_SETUP_ROOT") or default_install_dir())
-    payload = bundled("payload/EqVoice.exe") or bundled("EqVoice.exe")
-    hub = bundled("payload/hub.txt") or (bundled("hub.txt"))
-    if payload is None:
-        _say("This setup file is damaged (EqVoice.exe is missing from it). Please download it again.", "error")
-        return 1
-    existing = (root / EXE_NAME).exists()
-    if not _silent() and not installer.ask_yes_no(TITLE, "%s\n\n%s EqVoice, proximity voice chat for OctoWoW?\n\nIt adds a small addon to your game and a program that "
-                                                          "runs in the system tray. It needs nothing else from you." % (BUILD_LABEL, "Update" if existing else "Install")):
-        return 0
-    wow_env = os.environ.get("EQVOICE_SETUP_WOW")
-    saved = ""
+    game = _option(argv, "--game") or os.environ.get("EQVOICE_SETUP_WOW") or ""
+    if "--silent" not in argv and not os.environ.get("EQVOICE_SETUP_SILENT"):
+        from .setup_window import run
+        return run(game)
     try:
-        saved = json.loads((default_data_dir() / "config.json").read_text(encoding="utf-8")).get("bridge", {}).get("wow_dir", "")
-    except (OSError, ValueError, AttributeError):
-        pass
-    if wow_env:
-        wow = Path(wow_env) if installer.is_wow_dir(Path(wow_env)) else None
-    else:
-        wow = installer.find_wow_dir(saved, ask=lambda: installer.pick_folder("Setup could not find your game. Choose the folder that contains WoW.exe"))
-    if wow is None:
-        _say("EqVoice needs your game folder (the one with WoW.exe), so nothing was installed. Run setup again whenever you are ready.", "warn")
-        return 1
-    if not _silent():
-        installer.offer_classicapi(wow)
-    registry = not os.environ.get("EQVOICE_SETUP_NO_REGISTRY")
-    reg_base = os.environ.get("EQVOICE_SETUP_REGBASE")                               # tests: a scratch key instead of the real ones
-    run_root = (reg_base + r"\Run") if reg_base else RUN_ROOT
-    # start with Windows: the player's choice. An upgrade keeps what is already set; a fresh install asks (silent setups: EQVOICE_SETUP_AUTOSTART=1, else off)
-    if autostart_enabled(run_root):                                                  # an earlier build set it without asking: ask now
-        autostart = True if _silent() else installer.ask_yes_no(TITLE, "EqVoice currently starts when Windows starts.\n\nKeep that?\n\n"
-                                                                "No: you open EqVoice from the Start menu before you play, and the game reminds you if it is not running.")
-    elif os.environ.get("EQVOICE_SETUP_AUTOSTART"):
-        autostart = os.environ["EQVOICE_SETUP_AUTOSTART"] == "1"
-    elif _silent():
-        autostart = False
-    else:
-        autostart = installer.ask_yes_no(TITLE, "Start EqVoice when Windows starts?\n\nYes: it is always ready when you play.\n"
-                                                "No: you open EqVoice from the Start menu before you play, and the game reminds you if it is not running. "
-                                                "(You can change this later in Settings > Apps > Startup.)")
-    try:
-        rep = install(payload, root, wow, hub_txt=hub, addon_src=bundled("addon/EqVoice"), registry=registry, autostart=autostart,
-                      uninstall_root=(reg_base + r"\Uninstall") if reg_base else UNINSTALL_ROOT, run_root=run_root,
-                      menu_dir=None if os.environ.get("EQVOICE_SETUP_NO_SHORTCUTS") else start_menu_dir(),
-                      data_dir=Path(os.environ["EQVOICE_SETUP_DATA"]) if os.environ.get("EQVOICE_SETUP_DATA") else None)
-    except installer.InstallError as e:
-        _say(str(e), "error")
-        return 1
+        do_setup(game)
+        return EXIT_OK
     except SetupError as e:
-        if "permission" in str(e).lower() and not installer.is_admin() and not _silent():
-            if installer.ask_yes_no(TITLE, "%s\n\nContinue as administrator?" % e) and installer.relaunch_as_admin():
-                return 0
-        _say(str(e), "error")
-        return 1
-    log.info("%s", final_text(rep))
-    if not os.environ.get("EQVOICE_SETUP_NO_LAUNCH"):
-        try:
-            subprocess.Popen([str(root / EXE_NAME)], cwd=str(root), close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-        except OSError:
-            log.exception("could not start the installed program")
-    _say(final_text(rep))
-    return 0
+        log.error("%s", e)
+        return e.code
 
 
 def run_uninstall(argv: Optional[list] = None) -> int:
-    """What Settings > Apps (``EqVoice.exe --uninstall``) runs."""
+    """What Settings > Apps (``EqVoice.exe --uninstall``) runs. ``--quiet`` asks nothing; ``--keep-folder`` leaves the program's folder to the caller,
+    who can delete it as soon as this program has ended (EqUpdater does)."""
     argv = list(argv or [])
-    quiet = "--quiet" in argv or _silent()
+    quiet = "--quiet" in argv or bool(os.environ.get("EQVOICE_SETUP_SILENT"))
     me = Path(sys.executable).resolve().parent if installer.frozen() else None
     root = Path(os.environ.get("EQVOICE_SETUP_ROOT") or me or default_install_dir())
     reg_base = os.environ.get("EQVOICE_SETUP_REGBASE")
     if not quiet and not installer.ask_yes_no(TITLE, "Remove %s from this PC?\n\nThe addon is taken out of your game and the program stops." % BUILD_LABEL):
-        return 0
-    keep = True
-    if not quiet:
-        keep = installer.ask_yes_no(TITLE, "Keep your EqVoice settings and logs?\n\nChoose No to delete them too.")
-    done = uninstall(root, keep_data=keep, uninstall_root=(reg_base + r"\Uninstall") if reg_base else UNINSTALL_ROOT,
-                     run_root=(reg_base + r"\Run") if reg_base else RUN_ROOT,
-                     data_dir=Path(os.environ["EQVOICE_SETUP_DATA"]) if os.environ.get("EQVOICE_SETUP_DATA") else None)
+        return EXIT_OK
+    keep = quiet or installer.ask_yes_no(TITLE, "Keep your EqVoice settings and logs?\n\nChoose No to delete them too.")
+    try:
+        done = uninstall(root, keep_data=keep, uninstall_root=(reg_base + r"\Uninstall") if reg_base else UNINSTALL_ROOT,
+                         run_root=(reg_base + r"\Run") if reg_base else RUN_ROOT, delete_install_dir="--keep-folder" not in argv,
+                         data_dir=Path(os.environ["EQVOICE_SETUP_DATA"]) if os.environ.get("EQVOICE_SETUP_DATA") else None)
+    except SetupError as e:
+        log.error("%s", e)
+        if not quiet:
+            installer.message(TITLE, "%s\n\nEqVoice was not removed." % e, "warn")
+        return e.code
     log.info("uninstalled: %s", "; ".join(done))
     if not quiet:
         installer.message(TITLE, "EqVoice has been removed.", "info")
-    return 0
+    return EXIT_OK

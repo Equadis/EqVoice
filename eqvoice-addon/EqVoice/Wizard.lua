@@ -1,5 +1,5 @@
 -- EqVoice / Wizard.lua
--- The first-time setup: a small WoW-styled box that appears by itself the first time EqVoice is running with this account, and takes someone who
+-- The first-time setup: a small box in the panel's own look that appears by itself the first time EqVoice is running with this account, and takes someone who
 -- knows nothing about EqVoice to "it works" in under a minute:
 --
 --   1 Welcome        what EqVoice is
@@ -30,6 +30,7 @@ Wizard.aliveSince = nil
 Wizard.error     = nil
 Wizard.checkAt   = nil          -- when the last page was reached: a check that is still red some seconds later says so
 
+local ICONS = { nil, "IconMic.tga", "IconSound.tga", "IconSound.tga", "IconChat.tga", "IconSliders.tga", "IconCheck.tga" }        -- (the first page has the logo)
 local TITLES = { "Welcome to EqVoice", "Your microphone", "Your speakers", "How you hear", "Push to talk", "Calibrate", "All set?" }
 
 local function UI() return OV.Panel and OV.Panel.UI end
@@ -86,8 +87,9 @@ function Wizard.Build()
 	ui.restorePos(f, "wizardPos", "CENTER", 0, 60)
 	f:Hide()
 
-	f.title = newText(f, "GameFontNormalLarge", 20, -18, 330, 18)
-	f.step = newText(f, "GameFontDisableSmall", 20, -40, 330, 12)
+	f.icon = ui.newIcon(f, "Logo.tga", 28, 20, -16, ui.THEME.accent)
+	f.title = newText(f, "GameFontNormalLarge", 56, -14, 300, 24)
+	f.step = newText(f, "GameFontDisableSmall", 56, -40, 300, 12)
 	ui.closeButton(f, "EqVoiceWizardClose", function() Wizard.AskSkip() end)
 
 	-- page 1: welcome
@@ -107,7 +109,7 @@ function Wizard.Build()
 	p2[2] = newText(f, "GameFontHighlightSmall", 24, -294, 392, 26)
 	p2[2]:SetText("Say something: the bar should move.")
 	p2.problem = newText(f, "GameFontNormalSmall", 24, -318, 392, 26)
-	p2.problem:SetTextColor(1.0, 0.3, 0.3)
+	p2.problem:SetTextColor(1.0, 0.62, 0.57)
 	f.pages[2] = p2
 
 	-- page 3: speakers
@@ -215,6 +217,9 @@ function Wizard.Go(n)
 	Wizard.checkAt = (n == Wizard.PAGES) and OV.Now() or nil
 	local f = Wizard.frame
 	f.title:SetText(TITLES[n])
+	local tint = ICONS[n] and UI().THEME.accent or { 1, 1, 1 }
+	f.icon:SetTexture(OV.Panel.ART .. (ICONS[n] or "Logo.tga"))
+	f.icon:SetVertexColor(tint[1], tint[2], tint[3], 1)
 	f.step:SetText(string.format("Step %d of %d", n, Wizard.PAGES))
 	showPage(f, n)
 	if n == 1 then f.bBack:Hide() else f.bBack:Show() end
@@ -295,14 +300,14 @@ function Wizard.Refresh(m)
 			local c = checks[i]
 			p.rows[i].text:SetText(c.text)
 			if c.state == "yes" then
-				p.rows[i].tex:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-				p.rows[i].tex:SetVertexColor(1, 1, 1)
+				p.rows[i].tex:SetTexture(OV.Panel.ART .. "IconCheck.tga")
+				p.rows[i].tex:SetVertexColor(ui.THEME.green[1], ui.THEME.green[2], ui.THEME.green[3])
 			elseif c.state == "no" then
-				p.rows[i].tex:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-				p.rows[i].tex:SetVertexColor(1, 1, 1)
+				p.rows[i].tex:SetTexture(OV.Panel.ART .. "IconClose.tga")
+				p.rows[i].tex:SetVertexColor(1.0, 0.62, 0.57)
 			else
-				p.rows[i].tex:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-				p.rows[i].tex:SetVertexColor(0.5, 0.5, 0.5)
+				p.rows[i].tex:SetTexture(OV.Panel.ART .. "IconCheck.tga")
+				p.rows[i].tex:SetVertexColor(ui.THEME.edge[1], ui.THEME.edge[2], ui.THEME.edge[3])
 			end
 			if c.state ~= "yes" then allYes = false end
 		end

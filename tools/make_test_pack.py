@@ -142,13 +142,13 @@ EXE_README = """EqVoice  -  proximity voice chat for OctoWoW
 
 1. Unzip this folder anywhere (right-click the zip, Extract All). Do not run EqVoice.exe from inside the zip.
 
-2. Double-click  EqVoice.exe .
+2. Start WoW, then double-click  EqVoice.exe .
    Windows may say "Windows protected your PC". Click "More info", then "Run anyway": EqVoice is not code-signed yet.
    It finds your game by itself, adds its addon to it and puts its icon in the system tray (by the clock; Windows may keep a new
    icon under the little ^ arrow: drag it out to keep it in view). There is no taskbar button. Double-click the icon for the
-   EqVoice window; closing that window does not turn voice off. To quit, right-click the icon and choose Quit EqVoice.
+   EqVoice window; closing that window does not turn voice off. EqVoice ends by itself when you close WoW.
 
-3. Start WoW and log in. If you are already in, type  /reload  once.
+3. The first time, close WoW and start both again: the game only sees a new addon when it starts. After that, log in.
    If /eqvc says nothing, EqVoice is switched off for that character (the game does that for characters made before
    EqVoice was installed). Close WoW and double-click EqVoice.exe again and it switches itself on for all of them,
    or: at the character screen click AddOns (bottom left), tick EqVoice, click Okay.

@@ -4,6 +4,10 @@
 // src/Offsets.h, src/Game.cpp, src/target/SoftTargetIcon.cpp (GPL-3.0-or-later).
 // Only the 32-bit 1.12.1.5875 client is supported. No game data is written;
 // the one registration hook adds a read-only Lua projection function.
+//
+// It also starts the EqVoice program with the game: the game's mod loader calls Load() once in every game process, however
+// the game was started, and Load() starts the installed EqVoice.exe and tells it which game it belongs to. EqVoice closes
+// by itself when that game does. Nothing runs, and nothing is registered to run, while the game is closed.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winver.h>
@@ -11,8 +15,12 @@
 #include <cstdint>
 #include <cmath>
 #include <cstring>
+#include <string>
 #include <vector>
 static_assert(sizeof(void*) == 4, "Build Win32, not x64");
+#ifndef EQVOICE_INSTALL_KEY                    // (the tests build their own copy with a scratch key)
+#define EQVOICE_INSTALL_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EqVoice"
+#endif
 namespace {
 template<typename T> T fn(uintptr_t a) { return reinterpret_cast<T>(a); }
 template<typename T> T read(uintptr_t a) { return *reinterpret_cast<const T*>(a); }
@@ -91,6 +99,22 @@ int __fastcall point(void* L) {
     number(L,d);
     return 3;
 }
+// The installed program, from the entry its setup wrote in Settings > Apps. Not installed: nothing happens.
+DWORD WINAPI startProgram(LPVOID) {
+    wchar_t dir[MAX_PATH]{};
+    DWORD size = sizeof(dir);
+    if (RegGetValueW(HKEY_CURRENT_USER, EQVOICE_INSTALL_KEY, L"InstallLocation", RRF_RT_REG_SZ, nullptr, dir, &size) != ERROR_SUCCESS || !dir[0])
+        return 1;
+    std::wstring exe = std::wstring(dir) + L"\\EqVoice.exe";
+    std::wstring command = L"\"" + exe + L"\" --game-pid " + std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), &command[0], nullptr, nullptr, FALSE, 0, nullptr, dir, &si, &pi)) return 1;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 0;
+}
 void __fastcall registerHook(const char* name, LuaFn callback) {
     original(name,callback);
     // ClassicAPI registers this function in the game Lua state on login and
@@ -100,6 +124,11 @@ void __fastcall registerHook(const char* name, LuaFn callback) {
 }
 }
 extern "C" DWORD Load() {
+    static bool started = false;
+    if (!started) {                            // before the checks below: voice does not depend on the overhead icon's hook
+        started = true;
+        if (HANDLE t = CreateThread(nullptr, 0, &startProgram, nullptr, 0, nullptr)) CloseHandle(t);   // the game does not wait for it
+    }
     static bool loaded = false;
     if (loaded) return 0;
     if (!GetModuleHandleW(L"ClassicAPI.dll") || !compatible()) return 1;

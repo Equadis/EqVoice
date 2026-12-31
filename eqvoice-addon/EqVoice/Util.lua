@@ -7,7 +7,7 @@
 EqVoice = EqVoice or {}
 local OV = EqVoice
 
-OV.VERSION     = "0.7.4"
+OV.VERSION     = "1.1.0"
 OV.CLASSICAPI_MIN = 12101
 OV.CLASSICAPI_URL = "https://github.com/brues-code/ClassicAPI"
 function OV.DependencyReady()

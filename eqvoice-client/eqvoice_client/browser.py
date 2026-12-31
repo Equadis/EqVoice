@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from . import procs
+
 log = logging.getLogger("eqvoice.browser")
 
 
@@ -75,18 +77,8 @@ def build_args(exe: Path, url: str, profile: Path, headless: bool = False, fake_
 
 def profile_pids(profile: Path) -> list:
     """Process ids of every Edge/Chrome started with a command line that mentions ``profile`` (a folder or part of one)."""
-    if sys.platform != "win32":
-        return []
-    needle = str(Path(profile)).replace("'", "''")
-    script = ("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
-              "Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf('" + needle + "', [StringComparison]::OrdinalIgnoreCase) -ge 0 } | "
-              "ForEach-Object { $_.ProcessId }")
-    try:
-        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                             text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return [int(x) for x in out.split() if x.isdigit()]
+    needle = str(Path(profile)).lower()
+    return [pid for pid, _ in procs.find("msedge.exe", "chrome.exe") if needle in procs.command_line(pid).lower()]
 
 
 def kill_profile(profile: Path) -> int:

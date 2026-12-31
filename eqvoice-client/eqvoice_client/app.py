@@ -159,7 +159,7 @@ class Page:
 
 
 VOICE_PICTURES = ("voice-speaking.png", "voice-open.png", "voice-known.png", "voice-muted.png", "voice-deafened.png",      # the icons beside player names
-                  "eqvoice-icon.png")                                                                                          # and the window's own (its taskbar button)
+                  "eqvoice-icon.png", "ocean.webp")                                                                            # the window's own (its taskbar button), its background
 
 
 class App:
@@ -174,6 +174,7 @@ class App:
         self._window_task: Optional[asyncio.Task] = None
         # Tray-only (EqVoice.exe with a tray icon, `ui.tray_only`): the voice engine lives in a window nobody sees, so there is no taskbar button, and the
         # real window is opened from the tray and may be closed without ending the call. Closing it never quits; the engine going away restarts it.
+        self.game_pid = 0                                        # the game that started this copy (launcher.py; "Restart EqVoice" hands it on)
         self.tray_only = False
         self._engine_task: Optional[asyncio.Task] = None
         self._engine_starts: list = []

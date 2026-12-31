@@ -984,6 +984,38 @@ const media = new Media();
 
 function text(node, s) { if (node.textContent !== s) node.textContent = s; }
 
+// The filled part of a slider's track (style.css draws it from --v).
+function paintRange(r) { r.style.setProperty('--v', ((r.value - r.min) / (r.max - r.min)) * 100 + '%'); }
+document.addEventListener('input', (e) => { if (e.target.type === 'range') paintRange(e.target); });
+
+// The launcher's rising bubbles: outlines, 12 steps a second, that fade in at the bottom and out at the top. None in the hidden engine window, none
+// for a player who asked Windows for less motion; a hidden window does not draw.
+function bubbles(canvas) {
+  const g = canvas.getContext('2d'), list = [];
+  const put = (b, w, y) => Object.assign(b, { x: Math.random() * w, y, r: 3 + Math.random() * 7, v: 1.2 + Math.random() * 2.4 });
+  let last = 0;
+  const frame = (t) => {
+    requestAnimationFrame(frame);
+    if (t - last < 83) return;
+    last = t;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const n = Math.max(5, Math.min(18, Math.round((w * h) / 16000)));
+    while (list.length < n) list.push(put({}, w, Math.random() * h));
+    list.length = n;
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = '#8fc4ee';
+    list.forEach((b) => {
+      b.y -= b.v;
+      if (b.y < -b.r) put(b, w, h + b.r);
+      g.globalAlpha = 0.4 * Math.max(0, Math.min(1, b.y / 40, (h - b.y) / 24));
+      g.beginPath(); g.arc(b.x, b.y, b.r, 0, 2 * Math.PI); g.stroke();
+    });
+  };
+  requestAnimationFrame(frame);
+}
+if (ROLE !== 'engine' && !matchMedia('(prefers-reduced-motion: reduce)').matches) bubbles($('bubbles'));
+
 function pill(id, cls, label) {
   const n = $(id);
   text(n, label);
@@ -1176,6 +1208,8 @@ function render() {
   const tn = m.test_names;
   $('t-test').hidden = $('m-test').hidden = tn == null;
   if (tn != null) text($('m-test'), Object.keys(tn).length ? Object.entries(tn).map(([n, d]) => n + ' ' + d + ' yd').join(', ') : 'none seen by the game yet');
+
+  document.querySelectorAll('input[type=range]').forEach(paintRange);
 
   if (S.sim) renderSim();
   $('s-sim').hidden = !S.sim;

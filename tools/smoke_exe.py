@@ -40,14 +40,31 @@ def stop(proc: subprocess.Popen) -> None:
             pass
 
 
+def is_folder(exe: Path) -> bool:
+    """The installer carries the program as a folder (EqVoice.exe beside _internal), the test pack as one file."""
+    return (Path(exe).parent / "_internal").is_dir()
+
+
+def place(exe: Path, prog: Path) -> Path:
+    """The program copied to ``prog``, whichever of the two it is."""
+    import shutil
+    if is_folder(exe):
+        shutil.copytree(Path(exe).parent, prog, dirs_exist_ok=True)
+    else:
+        prog.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(exe, prog / Path(exe).name)
+    return prog / Path(exe).name
+
+
 def smoke(exe: Path, timeout: float = 60.0) -> list:
     """A list of what is wrong (empty = fine)."""
     exe = Path(exe)
     problems: list = []
     if not exe.exists():
         return ["%s does not exist" % exe]
-    if exe.stat().st_size < 5_000_000:
-        problems.append("the exe is only %.1f MB: Python or aiohttp is probably missing from it" % (exe.stat().st_size / 1e6))
+    size = sum(f.stat().st_size for f in exe.parent.rglob("*") if f.is_file()) if is_folder(exe) else exe.stat().st_size
+    if size < 5_000_000:
+        problems.append("the program is only %.1f MB: Python or aiohttp is probably missing from it" % (size / 1e6))
     home = Path(tempfile.mkdtemp(prefix="eqvoice-smoke-"))
     token = "smoketoken0123456789"
     out_path = home / "out.txt"
@@ -104,7 +121,7 @@ def smoke_double_click(exe: Path, timeout: float = 90.0) -> list:
         d.mkdir(parents=True)
     (game / "WoW.exe").write_bytes(b"MZ")
     (game / "ClassicAPI.dll").write_bytes(b"MZ")
-    shutil.copy2(exe, prog / Path(exe).name)
+    place(exe, prog)
     nue = game / "WTF" / "Account" / "ACCT" / "N'Zoth" / "Nue" / "AddOns.txt"        # a character made before EqVoice: it lists it as disabled
     nue.parent.mkdir(parents=True)
     nue.write_bytes(b"BigWigs: enabled\r\nEqVoice: disabled\r\n")
@@ -112,7 +129,7 @@ def smoke_double_click(exe: Path, timeout: float = 90.0) -> list:
     token = "dcsmoketoken0123456789"
     (home / "config.json").write_text(json.dumps({"bridge": {"wow_dir": str(game)}, "ux": {"welcomed": True}, "ui": {"token": token}}),
                                       encoding="utf-8")
-    env = dict(os.environ, EQVOICE_HOME=str(home), EQVOICE_NO_BROWSER="1", EQVOICE_MUTEX=r"Local\EqVoice-smoke-%d" % os.getpid())   # (the player's own copy must not block this)
+    env = dict(os.environ, EQVOICE_HOME=str(home), EQVOICE_NO_BROWSER="1", EQVOICE_NO_GAME_WATCH="1", EQVOICE_MUTEX=r"Local\EqVoice-smoke-%d" % os.getpid())   # (the player's own copy must not block this)
     proc = subprocess.Popen([str(prog / Path(exe).name)], env=env, cwd=str(prog), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         log = home / "logs" / "eqvoice.log"
@@ -170,12 +187,12 @@ def smoke_two_copies(exe: Path, timeout: float = 90.0) -> list:
         d.mkdir(parents=True)
     (game / "WoW.exe").write_bytes(b"MZ")
     (game / "ClassicAPI.dll").write_bytes(b"MZ")
-    shutil.copy2(exe, prog / Path(exe).name)
+    place(exe, prog)
     hub_port = _free_port()
     (prog / "hub.txt").write_text("ws://127.0.0.1:%d/ws smokecode\n" % hub_port, encoding="utf-8")
     (home / "config.json").write_text(json.dumps({"bridge": {"wow_dir": str(game)}, "ux": {"welcomed": True}}), encoding="utf-8")
     files = [game / "CustomData" / ("eqvoice-%s.txt" % n) for n in ("Alice", "Bobby")]
-    env = dict(os.environ, EQVOICE_HOME=str(home), EQVOICE_NO_BROWSER="1", EQVOICE_MUTEX=r"Local\EqVoice-smoke-two-%d" % os.getpid())
+    env = dict(os.environ, EQVOICE_HOME=str(home), EQVOICE_NO_BROWSER="1", EQVOICE_NO_GAME_WATCH="1", EQVOICE_MUTEX=r"Local\EqVoice-smoke-two-%d" % os.getpid())
     procs, problems = [], []
     try:
         for i in range(2):
@@ -214,111 +231,44 @@ def smoke_two_copies(exe: Path, timeout: float = 90.0) -> list:
     return problems
 
 
-def _dialogs_of(exe_path: str) -> list:
-    """(handle, text) of every message box owned by a process whose program is ``exe_path``."""
-    import ctypes
-    from ctypes import wintypes
-    user32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
-    k32.OpenProcess.restype = wintypes.HANDLE
-    found = []
-    buf = ctypes.create_unicode_buffer(1024)
-
-    def program_of(pid: int) -> str:
-        h = k32.OpenProcess(0x1000, False, pid)                       # PROCESS_QUERY_LIMITED_INFORMATION
-        if not h:
-            return ""
-        try:
-            n = wintypes.DWORD(1024)
-            ok = k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n))
-            return buf.value if ok else ""
-        finally:
-            k32.CloseHandle(h)
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def each(hwnd, _):
-        cls = ctypes.create_unicode_buffer(64)
-        user32.GetClassNameW(hwnd, cls, 64)
-        if cls.value == "#32770" and user32.IsWindowVisible(hwnd):    # the class of every standard message box
-            pid = wintypes.DWORD()
-            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if program_of(pid.value).lower() == exe_path.lower():
-                texts = []
-
-                @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-                def child(ch, _):
-                    t = ctypes.create_unicode_buffer(2048)
-                    user32.GetWindowTextW(ch, t, 2048)
-                    if t.value:
-                        texts.append(t.value)
-                    return True
-                user32.EnumChildWindows(hwnd, child, 0)
-                found.append((hwnd, " | ".join(texts)))
-        return True
-    user32.EnumWindows(each, 0)
-    return found
-
-
-def smoke_asks_first(exe: Path, timeout: float = 60.0) -> list:
-    """One game window, one copy already serving it: a second double-click must ASK before opening another copy (not guess), and answering
-    "No" must leave the first copy's character alone and end the second copy."""
+def smoke_ends_with_game(exe: Path, timeout: float = 90.0) -> list:
+    """Started the way the game's extension starts it (--game-pid), it runs while that program runs and ends by itself after it."""
     import os
     import shutil
-    if sys.platform != "win32":
-        return []
-    import ctypes
-    root = Path(tempfile.mkdtemp(prefix="eqvoice-asks-"))
-    prog, home, game = root / "prog", root / "home", root / "Game"
-    for d in (prog, home / "logs", game / "CustomData"):
+    root = Path(tempfile.mkdtemp(prefix="eqvoice-game-"))
+    home, game = root / "home", root / "Game"
+    for d in (home / "logs", game):
         d.mkdir(parents=True)
     (game / "WoW.exe").write_bytes(b"MZ")
     (game / "ClassicAPI.dll").write_bytes(b"MZ")
-    shutil.copy2(exe, prog / Path(exe).name)
-    program = str(prog / Path(exe).name)
-    (prog / "hub.txt").write_text("ws://127.0.0.1:%d/ws code\n" % _free_port(), encoding="utf-8")
+    program = place(exe, root / "prog")
+    (program.parent / "hub.txt").write_text("ws://127.0.0.1:9/ws code\n", encoding="utf-8")
     (home / "config.json").write_text(json.dumps({"bridge": {"wow_dir": str(game)}, "ux": {"welcomed": True}}), encoding="utf-8")
-    one_game = game / "CustomData" / "eqvoice-Alice.txt"
-    env = dict(os.environ, EQVOICE_HOME=str(home), EQVOICE_NO_BROWSER="1", EQVOICE_MUTEX=r"Local\EqVoice-asks-%d" % os.getpid())
-    problems, procs = [], []
+    env = dict(os.environ, EQVOICE_HOME=str(home), EQVOICE_NO_BROWSER="1", EQVOICE_MUTEX=r"Local\EqVoice-game-%d" % os.getpid())
+    env.pop("EQVOICE_NO_GAME_WATCH", None)
+    fake = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
+    voice = None
     try:
-        one_game.write_bytes(b"OVB2 0200BE00262F4930\n")
-        procs.append(subprocess.Popen([program], env=env, cwd=str(prog), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-        log1 = home / "logs" / "eqvoice.log"
+        voice = subprocess.Popen([str(program), "--game-pid", str(fake.pid)], env=env, cwd=str(program.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log = home / "logs" / "eqvoice.log"
         end = time.time() + timeout
-        while time.time() < end and "this EqVoice serves Alice" not in (log1.read_text(encoding="utf-8", errors="replace") if log1.exists() else ""):
-            one_game.write_bytes(b"OVB2 0200BE00262F4930\n")
-            time.sleep(0.4)
-        if "this EqVoice serves Alice" not in (log1.read_text(encoding="utf-8", errors="replace") if log1.exists() else ""):
-            return ["the first copy never took the only logged-in character"]
-        second = subprocess.Popen([program], env=env, cwd=str(prog), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        procs.append(second)
-        box = None
-        end = time.time() + 30
-        while time.time() < end and box is None:
-            one_game.write_bytes(b"OVB2 0200BE00262F4930\n")
-            boxes = _dialogs_of(program)
-            box = boxes[0] if boxes else None
-            time.sleep(0.4)
-        if box is None:
-            problems.append("the second copy did not ask before opening another copy (no dialog appeared)")
-        else:
-            hwnd, text = box
-            if "already running" not in text or "Alice" not in text or "another copy" not in text.lower():
-                problems.append("the question does not say what is happening: %r" % text)
-            ctypes.windll.user32.PostMessageW(hwnd, 0x0111, 7, 0)       # WM_COMMAND, IDNO: "No"
-            try:
-                second.wait(20)
-            except subprocess.TimeoutExpired:
-                problems.append("answering No did not end the second copy")
-            if "hosting the voice server" in ((home / "copy-2" / "logs" / "eqvoice.log").read_text(encoding="utf-8", errors="replace")
-                                              if (home / "copy-2" / "logs" / "eqvoice.log").exists() else ""):
-                problems.append("the second copy started anyway after No")
-        if "this EqVoice serves Alice" not in log1.read_text(encoding="utf-8", errors="replace"):
-            problems.append("the first copy lost its character")
+        while time.time() < end and voice.poll() is None and "EqVoice window:" not in (log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""):
+            time.sleep(0.3)
+        time.sleep(3)
+        if voice.poll() is not None:
+            return ["it ended while its game was still open (exit code %s)" % voice.returncode]
+        fake.kill()
+        fake.wait(10)
+        try:
+            voice.wait(20)
+        except subprocess.TimeoutExpired:
+            return ["it was still running 20 seconds after its game had closed"]
+        return []
     finally:
-        for p in procs:
-            stop(p)
+        for p in (voice, fake):
+            if p is not None:
+                stop(p)
         shutil.rmtree(root, ignore_errors=True)
-    return problems
 
 
 class _Copy:
@@ -388,13 +338,13 @@ def smoke_voice(exe: Path, say=print, timeout: float = 150.0) -> list:
         d.mkdir(parents=True)
     (game / "WoW.exe").write_bytes(b"MZ")
     (game / "ClassicAPI.dll").write_bytes(b"MZ")
-    shutil.copy2(exe, prog / exe.name)
+    place(exe, prog)
     hub_port = _free_port()
     (prog / "hub.txt").write_text("ws://127.0.0.1:%d/ws voicecode\n" % hub_port, encoding="utf-8")
     toks = ("voicetoken-one-0123456789", "voicetoken-two-0123456789")
     for h, tok in ((base, toks[0]), (base / "copy-2", toks[1])):
         (h / "config.json").write_text(json.dumps({"bridge": {"wow_dir": str(game)}, "ux": {"welcomed": True}, "ui": {"token": tok}}), encoding="utf-8")
-    env = dict(os.environ, EQVOICE_HOME=str(base), EQVOICE_HEADLESS="1", EQVOICE_FAKE_MEDIA="1", EQVOICE_MUTE_AUDIO="1",
+    env = dict(os.environ, EQVOICE_HOME=str(base), EQVOICE_HEADLESS="1", EQVOICE_NO_GAME_WATCH="1", EQVOICE_FAKE_MEDIA="1", EQVOICE_MUTE_AUDIO="1",
                EQVOICE_MUTEX=r"Local\EqVoice-voice-%d" % os.getpid())
     # two pretend game windows 6 yards apart, writing the same files the addon writes
     sys.path.insert(0, str(ROOT / "eqvoice-client"))
@@ -501,7 +451,7 @@ def smoke_voice(exe: Path, say=print, timeout: float = 150.0) -> list:
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     exe = Path(args[0]) if args else ROOT / "dist" / "EqVoice.exe"
-    problems = smoke(exe) + smoke_double_click(exe) + smoke_two_copies(exe) + smoke_asks_first(exe)
+    problems = smoke(exe) + smoke_double_click(exe) + smoke_two_copies(exe) + smoke_ends_with_game(exe)
     if "--voice" in sys.argv:
         problems += smoke_voice(exe)
     for p in problems:

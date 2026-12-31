@@ -5,13 +5,16 @@ the pipeline in `06` and changes none of it.
 
 ## What a player does
 
-1. Unzip, double-click **EqVoice.exe**.
-2. Start WoW and log in (type `/reload` once if you were already in).
-3. Click the small microphone button beside the micro bar (the row of little menu buttons), or type `/eqvc`. Talk: the microphone is open by default.
+1. Add **EqVoice** in EqUpdater's Mods, or run `EqVoice-Setup.exe`.
+2. Start WoW and log in. EqVoice starts with it.
+3. Follow the short setup in the game, then talk. `/eqvc` opens the panel.
 
-That is all. The exe finds the game, copies the addon in, puts its icon in the **system tray** (by the clock) and starts the voice engine out of sight: **there
-is no taskbar button**. The first time only it also opens the window and shows a few lines about what to do in the game. Afterwards the window is opened from the
-tray (double-click the icon) and can be closed without ending anything; to quit, right-click the icon and choose **Quit EqVoice**.
+That is all. Nothing is asked. The program sits in the **system tray** while the game runs, its voice engine out of sight, and it **ends when the game closes**.
+
+**How it starts and stops (1.1.0).** The game's mod loader (`dlls.txt`) loads `EqVoice.dll`, as it does for every DLL mod. Its `Load()` reads where EqVoice is installed (the
+`InstallLocation` that Settings > Apps uses) and starts `EqVoice.exe --game-pid <this game>` with the game's own rights. The program watches that one process and ends within a second or two of
+it (`launcher.quit_with_game`). There is no start-with-Windows entry, scheduled task, service or resident watcher, so it works however the game is started, as long as the mod loader runs. Two games
+give two copies. A copy started by hand attaches to the game that is open and says so if there is none.
 
 ## The in-game panel
 
@@ -296,7 +299,7 @@ Build and check:
 ```
 python tools/build_exe.py                  dist/EqVoice.exe (about 25 s, 17 MB), reads hub.txt beside it
 python tools/build_exe.py --hub-url wss://voice.example/ws --join-code CODE     the address built in (a release)
-python tools/smoke_exe.py                  starts it twice: with arguments (serves its window and files) and as a double-click on a pretend
+python tools/smoke_exe.py                  starts it: with arguments (serves its window and files), with a pretend game that then closes (it must end too), and on a pretend
                                            PC (finds the game, installs the whole addon byte for byte, reads hub.txt, remembers the folder)
 python tools/make_test_pack.py --hub-url wss://... --join-code CODE     dist/EqVoice-test-pack.zip = exe + hub.txt + README
 ```
@@ -320,8 +323,8 @@ A copy of EqVoice serves one game window. A second double-click does not refuse;
   character's file (`eqvoice-<Character>.txt`) from then on. A game that goes quiet for 120 s is let go, so another character can be taken. A character
   whose name has no per-character file (not plain ASCII letters) falls back to the shared `eqvoice.txt`, if nobody else is using it. Before this, two game windows
   and one copy made the copy flip between the two characters every second, and the voice server's 12-registrations-a-minute limit refused it.
-* **Asking.** If a second double-click finds a logged-in game that no copy serves, that copy is for it and nothing is asked. If every logged-in game
-  already has a copy (usually an accidental double-click) it asks "Open another copy, for a second game window?" and does nothing on No. It never guesses a
+* **Started by hand.** Copies that the game starts never ask anything. If a second double-click finds a logged-in game that no copy serves, that copy is for it and nothing is asked. If every logged-in game
+  already has a copy (usually an accidental double-click) nothing more is opened. It never guesses a
   character twice: the claim is what stops two copies serving one.
 * A copy that is waiting says why: "Every logged-in game already has an EqVoice (...). This copy is waiting for another game window".
 
