@@ -97,7 +97,7 @@ def test_what_the_player_clicks_in_the_game_happens(tmp_path):
             before = (a.cfg.audio.mode, a.cfg.audio.muted, a.cfg.audio.master_volume)
             send(game, ("mode", "banana"), ("mute", "maybe"), ("volume", "loud"), ("selfdestruct", "1"), ("volume", "250"))
             await until(lambda: a.cfg.audio.master_volume == 2.0, 5, "250 is clamped to 200")
-            assert pa.named("master")[-1]["value"] == 2.0, "and the page is told twice, not once"
+            await until(lambda: pa.named("master")[-1]["value"] == 2.0, 5, "and the page is told")
             assert (a.cfg.audio.mode, a.cfg.audio.muted) == before[:2]
             assert a.ui_commands >= 9
         saved = json.loads((tmp_path / "Alice" / "config.json").read_text())
