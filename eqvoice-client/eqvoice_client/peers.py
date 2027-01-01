@@ -67,6 +67,9 @@ class PeerConfig:
     teardown_s: float = 8.0
     connect_timeout_s: float = 20.0
     max_peers: int = 8
+    max_together: int = 79            # a battleground of 40 against 40, without you: counted apart from max_peers
+    together_opens: int = 8           # ... and how many of those calls are set up at once: opened by us ...
+    together_accepts: int = 24        # ... and, with the ones the others open
     fade_in_ms: int = 300
     fade_out_ms: int = 500
     retry_backoff_s: tuple = (3, 6, 12, 24, 48)
@@ -103,7 +106,7 @@ class PeerConfig:
                    loud_full_radius=float(s.get("loud_full_radius", 0.0) or 0.0), curve_power=float(s.get("curve_power", 1.6)),
                    natural=str(s.get("curve_shape", "natural")) == "natural", yell=float(s.get("yell_scale", 0.65)),
                    leave_hysteresis=float(s.leave_hysteresis), debounce_s=s.debounce_s, leave_grace_s=s.leave_grace_s,
-                   teardown_s=s.teardown_s, connect_timeout_s=s.connect_timeout_s, max_peers=s.max_peers,
+                   teardown_s=s.teardown_s, connect_timeout_s=s.connect_timeout_s, max_peers=s.max_peers, max_together=int(s.get("max_together", 79)),
                    fade_in_ms=s.fade_in_ms, fade_out_ms=s.fade_out_ms, retry_backoff_s=tuple(s.retry_backoff_s),
                    forget_s=s.forget_s, fail_closed_s=s.fail_closed_s)
 
@@ -190,6 +193,8 @@ class Peer:
     since: float
     dist: Optional[float] = None          # the game's latest reading; None = not reported right now
     last_dist: Optional[float] = None
+    flat: bool = False                    # shares your battleground or dungeon: full volume, and neither distance nor direction
+    sent_flat: bool = False               # ... as the page was last told
     inside: bool = False
     near_since: Optional[float] = None
     out_since: Optional[float] = None
@@ -322,7 +327,7 @@ class PeerManager:
         """``bearings``: lower-case name -> degrees from straight ahead, clockwise (the game's direction file). A player it does not list has
         no direction (their voice is centred). The page is told when a direction moves by two degrees or more."""
         for key, p in self.peers.items():
-            az = bearings.get(key)
+            az = None if p.flat else bearings.get(key)
             p.az = az
             if not p.ep or p.state not in (PS.CONNECTED, PS.OUT_OF_RANGE_GRACE, PS.CONNECTING):
                 continue
@@ -387,6 +392,17 @@ class PeerManager:
     def _active_count(self) -> int:
         return sum(1 for p in self.peers.values() if p.state in ACTIVE)
 
+    def _room_for(self, p: Peer, opening: bool) -> bool:
+        """May another call to this player start? The players you meet in the world share ``max_peers`` calls. Those who share your battleground
+        or dungeon have slots of their own, set up a few at a time: eighty at once would trip the hub's limit on messages."""
+        active = [q for q in self.peers.values() if q.state in ACTIVE and q.flat == p.flat]
+        if not p.flat:
+            return len(active) < self.cfg.max_peers
+        setting_up = [q for q in active if q.state == PS.CONNECTING]
+        if opening and sum(1 for q in setting_up if q.initiator) >= self.cfg.together_opens:
+            return False
+        return len(active) < self.cfg.max_together and len(setting_up) < self.cfg.together_accepts
+
     def _drop_record(self, p: Peer, why: str) -> None:
         self.peers.pop(p.name.lower(), None)
         if self.by_sid.get(p.sid) == p.name.lower():
@@ -399,9 +415,9 @@ class PeerManager:
         and whether they may be heard at all (``gate``: false while leaving, so even a shout is silent). With a raised-voice range the
         page works the volume out itself from ``dist`` and how loud the speaker is being; ``value`` is then the plain-speech answer.
         We transmit to a peer for as long as they could hear us, which is the whole call range, not only where an ordinary voice carries."""
-        p.gain, p.gain_t, p.sent_dist, p.sent_gate = value, self.clock(), p.dist, gate
-        self.host.media({"cmd": "gain", "sid": p.sid, "ep": p.ep, "value": round(value, 3), "ms": ms, "gate": gate,
-                         "dist": None if p.dist is None else round(p.dist, 1),
+        p.gain, p.gain_t, p.sent_dist, p.sent_gate, p.sent_flat = value, self.clock(), p.dist, gate, p.flat
+        self.host.media({"cmd": "gain", "sid": p.sid, "ep": p.ep, "value": round(value, 3), "ms": ms, "gate": gate, "flat": p.flat,
+                         "dist": None if p.dist is None or p.flat else round(p.dist, 1),
                          "send": gate and (value > 0 or self.cfg.wide) and not self.is_blocked(p.name)})
 
     def _fade_out(self, p: Peer) -> None:
@@ -495,8 +511,9 @@ class PeerManager:
                     self._close(p, notify=False)
                 self._drop_record(p, "went offline")
 
-    def update_readings(self, readings: dict, roster) -> None:
-        """``readings``: character name -> yards, as the game currently reports them (empty = nobody)."""
+    def update_readings(self, readings: dict, roster, together=frozenset()) -> None:
+        """``readings``: character name -> yards, as the game currently reports them (empty = nobody). ``together``: the names among them
+        that share your battleground or dungeon."""
         now = self.clock()
         seen = set()
         for name, dist in readings.items():
@@ -515,6 +532,7 @@ class PeerManager:
                 self.by_sid[sid] = key
                 self.host.emit("peer_state", sid=sid, name=p.name, old=UNKNOWN, new=PS.SEEN.value, why="game sees them")
                 log.info("TRACE desktop peer name=%s UNKNOWN -> SEEN why=\"the game sees them at %.1f yd\"", p.name, dist)
+            p.flat = name in together
             self._presence(p, float(dist), now)
         for key, p in list(self.peers.items()):
             if key not in seen:
@@ -601,7 +619,7 @@ class PeerManager:
             if ep <= p.ep:
                 return                                   # duplicate or stale
             self._close(p, notify=False)                 # a newer attempt supersedes
-        elif self._active_count() >= c.max_peers:
+        elif not self._room_for(p, opening=False):
             p.capped = True
             return refuse("at capacity")
         p.ep, p.initiator, p.err, p.capped = ep, False, "", False
@@ -609,7 +627,7 @@ class PeerManager:
         p.inside = True                                  # accepted at the leave threshold: no instant flip-flop
         p.near_since, p.out_since = self.clock(), None
         self._enter(p, PS.CONNECTING, "offer received")
-        self.host.media({"cmd": "open", "sid": frm, "ep": ep, "initiator": False, "ice": self.ice_provider(), "mute": self.is_muted(p.name)})
+        self.host.media({"cmd": "open", "sid": frm, "ep": ep, "initiator": False, "ice": self.ice_provider(), "mute": self.is_muted(p.name), "flat": p.flat})
         self._peer_prefs(p)
         self.host.media({"cmd": "remote", "sid": frm, "ep": ep, "type": "offer", "sdp": data.get("sdp", "")})
         early, p.early_ice = p.early_ice, []
@@ -834,6 +852,8 @@ class PeerManager:
     # ---------------------------------------------------------------- tick
 
     def _target_gain(self, p: Peer) -> float:
+        if p.flat:
+            return 1.0
         if p.dist is not None:
             return voice_gain(p.dist, self.cfg.curve)
         return p.hold_gain                      # a reading is briefly missing: keep the last volume
@@ -905,7 +925,7 @@ class PeerManager:
         due = now - p.gain_t >= 1.0 / self.cfg.gain_hz
         edge = g in (0.0, 1.0, self.cfg.near_gain) and p.gain != g
         # a raised voice stays louder further out than the plain-speech volume says, so the page needs the distance itself as it changes
-        moved = self.cfg.wide and p.dist is not None and (p.sent_dist is None or abs(p.dist - p.sent_dist) >= 0.25)
+        moved = p.flat != p.sent_flat or self.cfg.wide and not p.flat and p.dist is not None and (p.sent_dist is None or abs(p.dist - p.sent_dist) >= 0.25)
         if (abs(g - p.gain) >= step or edge or moved) and due:
             self._send_gain(p, g, int(1000 / self.cfg.gain_hz) + 50)
 
@@ -915,15 +935,15 @@ class PeerManager:
             return
         if p.near_since is None or now - p.near_since < c.debounce_s or now < p.cooldown_until:
             return
-        if self._active_count() >= c.max_peers:
-            p.capped = True
+        opening = self.my_sid < p.sid                # the lower id makes the offer
+        p.capped = not self._room_for(p, opening)
+        if p.capped:
             return
-        p.capped = False
-        if self.my_sid < p.sid:                     # the lower id makes the offer
+        if opening:
             p.ep, p.initiator, p.err = self._next_ep(), True, ""
             self._begin_attempt(p)
             self._enter(p, PS.CONNECTING, "initiating")
-            self.host.media({"cmd": "open", "sid": p.sid, "ep": p.ep, "initiator": True, "ice": self.ice_provider(), "mute": self.is_muted(p.name)})
+            self.host.media({"cmd": "open", "sid": p.sid, "ep": p.ep, "initiator": True, "ice": self.ice_provider(), "mute": self.is_muted(p.name), "flat": p.flat})
             self._peer_prefs(p)
 
     # ------------------------------------------------------------ reporting
@@ -970,7 +990,7 @@ class PeerManager:
         for p in sorted(self.peers.values(), key=lambda x: (x.dist is None, x.dist or 0.0, x.name)):
             out.append({
                 "sid": p.sid, "name": p.name, "state": p.state.value, "for": round(now - p.since, 1),
-                "dist": None if p.dist is None else round(p.dist, 1), "inside": p.inside,
+                "dist": None if p.dist is None or p.flat else round(p.dist, 1), "together": p.flat, "inside": p.inside,
                 "linked": p.sid in self.linked, "link_dist": p.link_dist, "gain": round(p.gain, 2),
                 "initiator": p.initiator, "ice": p.ice, "conn": p.conn, "level": round(p.level, 3),
                 "attempts": p.attempts, "err": p.err, "capped": p.capped, "stats": p.stats, "path": p.path,

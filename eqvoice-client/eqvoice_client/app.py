@@ -32,6 +32,7 @@ from typing import Callable, Optional
 from aiohttp import WSMsgType, web
 
 from . import __version__, browser, calibration, identity as idmod, installer
+from .bridge.frame import R_TOGETHER
 from .bridge.filesource import ClaimingFileSource, FileSource, candidate_paths, valid_file_character
 from .bridge.inbox import IN_NAME, InboxWriter
 from .bridge.optical import OpticalSource
@@ -206,6 +207,7 @@ class App:
         self.ui_commands = 0
         self.gate: tuple = (False, "waiting for the game")
         self.readings: dict = {}
+        self.together: frozenset = frozenset()          # the names among them that share your battleground or dungeon
         self.signalling = SignallingClient(cfg.signalling_url, cfg.join_code, self._on_sig_event, clock=clock)
         self.peers = PeerManager(self, PeerConfig.from_section(cfg.proximity), clock, ice_provider=self._ice)
         self.peers.cfg.near_gain = self._boost_gain()
@@ -610,10 +612,12 @@ class App:
             path = "-"
             if p.path:
                 path = "relay" if "relay" in str(p.path) else "direct"
-            rows.append({"name": p.name, "dist": p.dist, "connected": p.state == PS.CONNECTED,
+            rows.append({"name": p.name, "dist": p.dist, "together": p.flat, "connected": p.state == PS.CONNECTED,
                          "speaking": bool(getattr(p, "audio_rx_on", False)), "path": path, "muted": self.peers.is_muted(p.name),
                          "blocked": self.peers.is_blocked(p.name), "vol": self.peers.volume_of(p.name),
                          "state": self.peers.voice_state(p)})
+        if len(rows) > uifiles.MAX_PEERS:                       # a battleground: the file holds half of it, so the ones who speak go first
+            rows.sort(key=lambda r: not r["speaking"])
         return rows
 
     # ------------------------------------------------------------ microphone setup (docs/11)
@@ -916,6 +920,7 @@ class App:
 
     def _readings(self, view) -> dict:
         self.gate = self._evaluate_gate(view)
+        self.together = frozenset(r.name for r in view.results if r.flags & R_TOGETHER)
         if not self.gate[0]:
             return {}
         out, extra = {}, {}
@@ -940,7 +945,7 @@ class App:
         self.readings = self._readings(view)
         self._trace_ack(view, now)
         self._trace_distances(now)
-        self.peers.update_readings(self.readings, self.roster)
+        self.peers.update_readings(self.readings, self.roster, self.together)
         self.peers.tick()
         rr = float(self.cfg.proximity.report_radius)
         self.signalling.report_proximity([(n, d) for n, d in self.readings.items() if d <= rr])

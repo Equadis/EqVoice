@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Battlegrounds: everyone in yours hears each other at full volume, across the whole map, both factions.** No distance, no direction.
+- **Dungeons and raids: everyone in your group hears each other at full volume**, wherever they stand. No distance, no direction.
+- Each player's own volume, mute and block still apply, and so does push to talk. The open world is as it was.
+
 ## 1.1.0
 
 **EqVoice starts with WoW and closes with WoW.** It no longer starts with Windows and no longer asks. If an older EqVoice set that up, this version removes it.

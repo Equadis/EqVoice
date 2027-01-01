@@ -43,6 +43,7 @@ FLAG_TRUNCATED = 128
 
 R_PLAYER = 1
 R_ENEMY = 2
+R_TOGETHER = 4            # shares your battleground or dungeon: full volume wherever they stand, no direction
 
 
 class FrameError(ValueError):

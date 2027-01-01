@@ -141,6 +141,12 @@ def scenarios() -> list:
     s.advance(1)
     out.append(s)
 
+    s = Recorder("one battleground: 0 agrees with whatever an older client measured")
+    pair(s)
+    s.send("a", {"t": "proximity", "peers": [["Bobby", 0, 1]]})
+    s.send("b", {"t": "proximity", "peers": [["Alice", 45, 1]]})
+    out.append(s)
+
     s = Recorder("rounding of the shared distance")
     pair(s)
     s.send("a", {"t": "proximity", "peers": [["Bobby", 18.1, 1]]})
@@ -178,7 +184,7 @@ def scenarios() -> list:
     s = Recorder("malformed proximity")
     pair(s)
     for i, peers in enumerate(["nope", [["Bobby"]], [["Bobby", "far"]], [["Bobby", -1]], [["Bobby", 600]], [["Bobby", True]],
-                               [[5, 5]], [["B", 5]], [["Bob by", 5]], ["Bobby"], [None], [["Bobby", 5]] * 65, None, {}]):
+                               [[5, 5]], [["B", 5]], [["Bob by", 5]], ["Bobby"], [None], [["Bobby", 5]] * 101, None, {}]):
         s.send("a", {"t": "proximity", "peers": peers})
         s.advance(0.3)
     s.raw("a", '{"t":"proximity","peers":[["Bobby",NaN,1]]}')

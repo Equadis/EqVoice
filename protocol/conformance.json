@@ -73,7 +73,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -112,7 +112,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -168,7 +168,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -376,7 +376,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -409,7 +409,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -459,7 +459,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -525,7 +525,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -554,7 +554,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -583,7 +583,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -612,7 +612,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -641,7 +641,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -670,7 +670,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -699,7 +699,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -973,7 +973,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1002,7 +1002,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1031,7 +1031,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1060,7 +1060,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1089,7 +1089,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1118,7 +1118,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1147,7 +1147,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1176,7 +1176,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1205,7 +1205,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1234,7 +1234,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1263,7 +1263,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1292,7 +1292,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1321,7 +1321,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1350,7 +1350,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1379,7 +1379,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1408,7 +1408,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1509,7 +1509,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1528,7 +1528,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1683,7 +1683,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1712,7 +1712,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1741,7 +1741,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1770,7 +1770,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -1885,7 +1885,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2089,7 +2089,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2122,7 +2122,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2172,7 +2172,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2205,7 +2205,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2394,7 +2394,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2427,7 +2427,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2477,7 +2477,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2506,7 +2506,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2535,7 +2535,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2564,7 +2564,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2752,7 +2752,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2785,7 +2785,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2846,7 +2846,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2875,7 +2875,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -2904,7 +2904,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3001,7 +3001,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3042,7 +3042,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3164,7 +3164,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3197,7 +3197,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3247,7 +3247,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3313,7 +3313,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3403,7 +3403,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3611,7 +3611,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3644,7 +3644,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3694,7 +3694,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3810,7 +3810,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -3843,7 +3843,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4023,7 +4023,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4056,7 +4056,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4177,6 +4177,172 @@
    }
   },
   {
+   "name": "one battleground: 0 agrees with whatever an older client measured",
+   "setup": {
+    "limits": {},
+    "join_code": null,
+    "ice": []
+   },
+   "steps": [
+    {
+     "op": "connect",
+     "conn": "a",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"wDJGr9J9JzYTi2J9YVxa9Q\",\"realm\":\"Testrealm\",\"character\":\"Alice\",\"pub\":\"fopaGShm3jUsv7zDw5omF7VlKcLenEhzHNqzpTMdXAg\",\"sig\":\"ujFTuC6hUzR6_bxwVrzK-D6tdNU7FQW-hoWSsRUXmfkCCouprGa12z22Gd622gcG-2zkzLeIqWkjVeaIV9zVAg\"}"
+    },
+    {
+     "op": "connect",
+     "conn": "b",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"tzZ25VVl9jn0Qz3idjyR-Q\",\"realm\":\"Testrealm\",\"character\":\"Bobby\",\"pub\":\"m3YBXt3J-TR-wwgvSZINGIbkkWfQHrPYAHNbwSz7BeA\",\"sig\":\"yZafPeA9VtP-BCIP9odE_0zNF9Ks6VuR7kq5RxGSSBX6C_HOkJDFXlkmDFBEI41PWXo_PqXZsXiEbdbZhngGBQ\"}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"proximity\",\"peers\":[[\"Bobby\",0,1]]}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"proximity\",\"peers\":[[\"Alice\",45,1]]}"
+    }
+   ],
+   "transcript": [
+    [
+     [
+      "a",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "UeB7Aeb5uvyotRr5bUcMQw",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "registered",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "token": "DnYO9YSleQKzMdFQ-fusg73o",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [],
+       "more": 0
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "_UgcVbSTG2Yee8bl6_590w",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "registered",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "token": "nl0UScF78GoUl2qfk7o3uYmy",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ]
+       ]
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "b",
+      {
+       "t": "peer_available",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "character": "Alice",
+       "distance": 22.5
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "peer_available",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby",
+       "distance": 22.5
+      }
+     ]
+    ]
+   ],
+   "stats": {
+    "connections": 2,
+    "sessions": 2,
+    "realms": 1,
+    "largest_realm": 2,
+    "links": 1,
+    "reserved": 0,
+    "totals": {
+     "connections": 2,
+     "registered": 2,
+     "rejected": 0,
+     "signals": 0,
+     "rate_limited": 0,
+     "errors": 0,
+     "links_up": 1,
+     "proximity": 2,
+     "roster_msgs": 1,
+     "takeovers": 0
+    }
+   }
+  },
+  {
    "name": "rounding of the shared distance",
    "setup": {
     "limits": {},
@@ -4230,7 +4396,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4263,7 +4429,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4401,7 +4567,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4435,7 +4601,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4621,7 +4787,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4654,7 +4820,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4704,7 +4870,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4917,7 +5083,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -4950,7 +5116,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -5189,7 +5355,7 @@
     {
      "op": "send",
      "conn": "a",
-     "text": "{\"t\":\"proximity\",\"peers\":[[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5]]}"
+     "text": "{\"t\":\"proximity\",\"peers\":[[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5],[\"Bobby\",5]]}"
     },
     {
      "op": "advance",
@@ -5242,7 +5408,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -5275,7 +5441,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -5438,7 +5604,7 @@
       {
        "t": "error",
        "code": "too_many",
-       "msg": "at most 64 entries"
+       "msg": "at most 100 entries"
       }
      ]
     ],
@@ -5626,7 +5792,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -5659,7 +5825,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -5995,7 +6161,7 @@
         "idle": 1000,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -6028,7 +6194,7 @@
         "idle": 1000,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -6358,7 +6524,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -6391,7 +6557,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -6743,7 +6909,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -6776,7 +6942,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7087,7 +7253,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7120,7 +7286,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7278,7 +7444,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7297,7 +7463,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7330,7 +7496,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7547,7 +7713,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7566,7 +7732,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7591,7 +7757,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7666,7 +7832,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7737,7 +7903,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7893,7 +8059,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7912,7 +8078,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -7931,7 +8097,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]
@@ -8068,7 +8234,7 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 64
+        "max_report": 100
        }
       }
      ]

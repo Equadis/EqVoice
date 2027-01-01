@@ -55,6 +55,27 @@ How to read it:
   call and only for connected calls, and a fade timer that runs only while a fade is in progress.
 * The Python client for all N players together costs 1% to 16% of one core in this benchmark (so roughly 1 to 3% per player).
 
+### A battleground or a 40-man raid
+
+Everyone in your battleground (both factions), and your group in a dungeon or raid, is heard at gain 1.0 wherever they stand, without direction.
+These players do not count towards `max_peers`; they have their own limit, `max_together` (79: a full 40 against 40).
+
+`python tools/battleground_bench.py` (one player's real Edge engine holding N connections, the others in engines on the same PC; Ryzen 5 5600X;
+continuous speech-like sound):
+
+| Connections | Voice sent while talking | On the line | Engine CPU, talking | Idle |
+|---|---|---|---|---|
+| 39 | 924 kbit/s | 1.42 Mbit/s | 74 % of one core | |
+| 79 | 1109 kbit/s | 2.11 Mbit/s | 135 % of one core | 72-93 % of one core, 0.22 Mbit/s, 520-590 MB |
+
+What makes a full mesh affordable, all of it only for these players: their voices share one limiter and one output element instead of an audio
+chain each (idle CPU was 159-168 % of a core before), packets carry 40 ms instead of 20 ms, and the microphone's bitrate is shared: at most
+1200 kbit/s over all calls, never under 12 kbit/s a call, unchanged up to 50 calls. Connections are set up at most 8 at a time
+(24 for answers), which keeps a client inside the hub's rate limit: 80 simulated clients on the real hub code all hear each other after
+21 to 24 s (`test_together.py`).
+
+Connecting only to who is talking was considered and not built: the first words would be lost to the 0.3 to 2 s a connection takes.
+
 ## B. Big rosters (50 to 1000 opted-in players on a realm)
 
 What the client hands the game: a roster file (25 names per line), rewritten every 4 s as a heartbeat. What the game does with it: look names up

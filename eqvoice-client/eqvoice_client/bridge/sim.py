@@ -26,7 +26,7 @@ from typing import Callable, Optional
 
 from .filesource import FILE_NAME, FileSource
 from .frame import (FLAG_ENABLED, FLAG_FILE, FLAG_ID_MISMATCH, FLAG_LOGOUT, FLAG_LOOKUPS, FLAG_ROSTER, FLAG_TRUNCATED,
-                    R_PLAYER, BridgeResult, BridgeState, encode_state, make_state)
+                    R_PLAYER, R_TOGETHER, BridgeResult, BridgeState, encode_state, make_state)
 from .inbox import IN_NAME, InboxError, parse_text
 from .source import BridgeSource
 
@@ -43,6 +43,7 @@ class SimWorld:
         self.load_distance = load_distance
         self.chars: dict = {}          # name -> [x, y]
         self.views: dict = {}          # (observer, target) -> yards the observer's game reports
+        self.places: list = []         # the battlegrounds and dungeons: lists of the names inside
         self._stamp = None
         self.refresh()                 # join the world that is already there
 
@@ -79,7 +80,22 @@ class SimWorld:
         self.views[(a, b)], self.views[(b, a)] = float(a_sees_b), float(b_sees_a)
         return self.save()
 
+    def enter(self, *names) -> "SimWorld":
+        """These characters are now in one battleground or dungeon together (and in no other)."""
+        self.leave(*names)
+        self.places.append(list(names))
+        return self.save()
+
+    def leave(self, *names) -> "SimWorld":
+        self.refresh()
+        self.places = [p for p in ([n for n in p if n not in names] for p in self.places) if p]
+        return self.save()
+
     # --------------------------------------------------------------- queries
+
+    def companions(self, observer: str) -> set:
+        self.refresh()
+        return {n for p in self.places if observer in p for n in p if n != observer and n in self.chars}
 
     def distance(self, observer: str, target: str) -> Optional[float]:
         """What ``observer``'s game answers for a by-name lookup of ``target``; None = not loaded / not there."""
@@ -96,7 +112,7 @@ class SimWorld:
 
     def to_json(self) -> dict:
         return {"chars": {n: {"x": p[0], "y": p[1]} for n, p in self.chars.items()},
-                "views": {"%s>%s" % k: v for k, v in self.views.items()}}
+                "views": {"%s>%s" % k: v for k, v in self.views.items()}, "places": self.places}
 
     def save(self) -> "SimWorld":
         if self.path is None:
@@ -124,6 +140,7 @@ class SimWorld:
             return
         self._stamp = stamp
         self.chars = {n: [float(p.get("x", 0)), float(p.get("y", 0))] for n, p in (d.get("chars") or {}).items()}
+        self.places = [[str(n) for n in p] for p in d.get("places") or []]
         self.views = {}
         for k, v in (d.get("views") or {}).items():
             obs, _, tgt = k.partition(">")
@@ -291,10 +308,11 @@ class SimGame:
             self._note_lookup(name, d, now)
 
     def results(self, now: float) -> list:
-        out = []
         roster = set(self.roster)
+        together = self.world.companions(self.character) & roster
+        out = [BridgeResult(name, 0.0, R_PLAYER | R_TOGETHER) for name in together]
         for name, (d, t) in list(self.known.items()):
-            if name not in roster or now - t > RESULT_TTL:
+            if name not in roster or name in together or now - t > RESULT_TTL:
                 continue
             if d <= self.report:
                 out.append(BridgeResult(name, d, R_PLAYER))

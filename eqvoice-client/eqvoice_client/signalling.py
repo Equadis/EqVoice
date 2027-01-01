@@ -77,7 +77,8 @@ class SignallingClient:
 
     def report_proximity(self, entries) -> None:
         """``entries``: [(name, yards)] the game sees right now. Sent coalesced; an empty list withdraws everything."""
-        self._prox = sorted((n, round(float(d), 1)) for n, d in entries)[: int(self.limits.get("max_report", 64))]
+        nearest = sorted(entries, key=lambda e: (e[1], e[0]))[: int(self.limits.get("max_report", 64))]
+        self._prox = sorted((n, round(float(d), 1)) for n, d in nearest)
         self._wake.set()
 
     def send_signal(self, to: str, kind: str, ep: int, data: dict) -> bool:

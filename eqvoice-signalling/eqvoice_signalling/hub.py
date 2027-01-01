@@ -19,7 +19,8 @@ its own game currently sees nearby and how far away they are: ``proximity: [[nam
 hub links two sessions only when
 
     * A reports B and B reports A, both reports fresh (``report_ttl``);
-    * the two distances agree within ``distance_tolerance`` (they measure the same two objects);
+    * the two distances agree within ``distance_tolerance`` (they measure the same two objects), or one of them is
+      exactly 0: "in my battleground or group instance", which an older client answers with the yards it measured;
     * the closer of the two is within ``link_radius``.
 
 It tells both sides with ``peer_available`` and, after a short grace (``leave_grace``), ``peer_out_of_range``.
@@ -104,7 +105,7 @@ class Limits:
     max_conns_per_ip: int = 20
     max_connections: int = 10000         # all addresses together: a ceiling on what a flood of cheap connections can cost
     registers_per_ip_per_minute: int = 12
-    max_report_entries: int = 64
+    max_report_entries: int = 100         # a battleground of 40 against 40 is 79
     max_distance: float = 500.0
     report_ttl: float = 6.0              # a proximity report older than this counts for nothing
     leave_grace: float = 3.0             # a link survives this long without agreeing reports
@@ -492,7 +493,7 @@ class Hub:
         L = self.limits
         ra, rb = a.reports.get(b.ckey), b.reports.get(a.ckey)
         ok = (ra is not None and rb is not None and now - ra[1] <= L.report_ttl and now - rb[1] <= L.report_ttl
-              and abs(ra[0] - rb[0]) <= L.distance_tolerance and min(ra[0], rb[0]) <= L.link_radius)
+              and (abs(ra[0] - rb[0]) <= L.distance_tolerance or min(ra[0], rb[0]) == 0) and min(ra[0], rb[0]) <= L.link_radius)
         pk = frozenset((a.sid, b.sid))
         link = self.links.get(pk)
         if ok:
@@ -516,7 +517,7 @@ class Hub:
             return "only one side reports the other"
         if now - ra[1] > L.report_ttl or now - rb[1] > L.report_ttl:
             return "a report went stale"
-        if abs(ra[0] - rb[0]) > L.distance_tolerance:
+        if abs(ra[0] - rb[0]) > L.distance_tolerance and min(ra[0], rb[0]) > 0:
             return "the two distances disagree (%.1f vs %.1f)" % (ra[0], rb[0])
         return "farther than %.0f yd (%.1f / %.1f)" % (L.link_radius, ra[0], rb[0])
 

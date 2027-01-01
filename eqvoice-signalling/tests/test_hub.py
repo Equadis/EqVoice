@@ -576,7 +576,7 @@ def test_signal_size_and_budget():
 
 @pytest.mark.parametrize("peers", [
     "nope", [["Bobby"]], [["Bobby", "far"]], [["Bobby", -1]], [["Bobby", 600]], [["Bobby", True]], [["Bobby", float("nan")]],
-    [[5, 5]], [["B", 5]], [["Bob by", 5]], [["Bobby;x", 5]], ["Bobby"], [None], [["Bobby", 5]] * 65,
+    [[5, 5]], [["B", 5]], [["Bob by", 5]], [["Bobby;x", 5]], ["Bobby"], [None], [["Bobby", 5]] * 101,
 ])
 def test_malformed_proximity_is_rejected(peers):
     w = World()

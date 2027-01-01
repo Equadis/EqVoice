@@ -43,7 +43,7 @@ export const DEFAULT_LIMITS = {
   max_conns_per_ip: 20,
   max_connections: 10000,        // all addresses together: a ceiling on what a flood of cheap connections can cost
   registers_per_ip_per_minute: 12,
-  max_report_entries: 64,
+  max_report_entries: 100,
   max_distance: 500.0,
   report_ttl: 6.0,               // a proximity report older than this counts for nothing
   leave_grace: 3.0,              // a link survives this long without agreeing reports
@@ -556,7 +556,7 @@ export class Hub {
     const L = this.limits;
     const ra = a.reports.get(b.ckey), rb = b.reports.get(a.ckey);
     const ok = ra !== undefined && rb !== undefined && now - ra[1] <= L.report_ttl && now - rb[1] <= L.report_ttl
-      && Math.abs(ra[0] - rb[0]) <= L.distance_tolerance && Math.min(ra[0], rb[0]) <= L.link_radius;
+      && (Math.abs(ra[0] - rb[0]) <= L.distance_tolerance || Math.min(ra[0], rb[0]) === 0) && Math.min(ra[0], rb[0]) <= L.link_radius;
     const pk = pairKey(a.sid, b.sid);
     const link = this.links.get(pk);
     if (ok) {
@@ -582,7 +582,7 @@ export class Hub {
     const L = this.limits;
     if (ra === undefined || rb === undefined) return "only one side reports the other";
     if (now - ra[1] > L.report_ttl || now - rb[1] > L.report_ttl) return "a report went stale";
-    if (Math.abs(ra[0] - rb[0]) > L.distance_tolerance) return `the two distances disagree (${ra[0].toFixed(1)} vs ${rb[0].toFixed(1)})`;
+    if (Math.abs(ra[0] - rb[0]) > L.distance_tolerance && Math.min(ra[0], rb[0]) > 0) return `the two distances disagree (${ra[0].toFixed(1)} vs ${rb[0].toFixed(1)})`;
     return `farther than ${L.link_radius.toFixed(0)} yd (${ra[0].toFixed(1)} / ${rb[0].toFixed(1)})`;
   }
 

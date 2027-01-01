@@ -62,7 +62,7 @@ Payload:
 | 20 | 1 + ≤24 | character name (length, bytes) |
 | … | 1 + ≤32 | realm name |
 | … | 1 | result count (≤200 in the file copy) |
-| … | per result | name (length, bytes ≤24), distance (1 byte, half yards, 254 = 127 yd or more), flags (1 player, 2 enemy faction) |
+| … | per result | name (length, bytes ≤24), distance (1 byte, half yards, 254 = 127 yd or more), flags (1 player, 2 enemy faction, 4 together: in your battleground, or in your group and the same dungeon; the distance is then 0) |
 
 File form: the first line is `OVB2 <upper-case hex of the bytes>`. It may be followed by up to 16 trace lines,
 `OVT <seq> <unix-seconds> <text>`: the addon's own narration of what it just did (the desktop client logs each `seq` once, per
@@ -103,14 +103,14 @@ are refused. Any client message may carry `id` (integer or string); errors it ca
 | `t` | Fields | Notes |
 |---|---|---|
 | `register` | `v: 2`, `sid`, `realm`, `character`, `pub`, `sig`, `code?`, `token?` | `sid` is 22 base64url characters (16 random bytes); `realm` 1-32 chars of `A-Za-z0-9 '.-`; `character` 2-12 Unicode letters; `pub` an Ed25519 public key (32 bytes); `sig` signs `"OV2-REG\0" nonce "\0" sid "\0" realm "\0" character` (UTF-8); `token` is the one the hub issued, to resume after a drop; one registration per connection |
-| `proximity` | `peers: [[name, yards, ts], …]` | the complete current set (≤64); an empty list withdraws everything; yards 0-500; the sender's own name is ignored; replaces the previous set |
+| `proximity` | `peers: [[name, yards, ts], …]` | the complete current set (≤100; the 1.1.0 hub took 64); an empty list withdraws everything; yards 0-500, where 0 is also what a client says of someone in its battleground or group instance; the sender's own name is ignored; replaces the previous set |
 | `offer` `answer` `ice` `bye` | `to` (sid), `ep` (int 0 to 2^31-1), `data` (≤8 KB JSON) | delivered only while linked |
 | `ping` | `ts?` | every 10 s |
 | `unregister` | | leaves now; frees the name immediately (a plain disconnect reserves it for 30 s) |
 
 ### Rules
 
-* **Mutual proximity.** Link A–B ⇔ A reports B and B reports A, both reports at most 6 s old, `|dA − dB| ≤ 12`,
+* **Mutual proximity.** Link A–B ⇔ A reports B and B reports A, both reports at most 6 s old, `|dA − dB| ≤ 12` (or one of them is 0),
   `min(dA, dB) ≤ 90`. Evaluated whenever a report arrives, a session registers, and on `tick()`. It survives 3 s
   without holding. The shared distance is `round1((dA + dB) / 2)` where `round1(x) = floor(x · 10 + 0.5) / 10`.
 * **Relay.** `offer/answer/ice/bye` to anyone not linked answer `not_linked` (same text for offline and

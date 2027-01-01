@@ -675,3 +675,35 @@ def test_a_blocked_player_is_not_played_and_receives_nothing_and_both_come_back_
             await until(lambda: stat(b, "Alice", "vol") > 0.9, 10, "unblocked: Alice is heard again")
             await until(lambda: stat(b, "Alice", "sending") is True, 10, "and Bobby's voice goes to her again")
     run(go(), 240)
+
+
+def test_a_battleground_is_heard_at_full_volume_without_direction_in_a_real_engine(tmp_path):
+    async def go():
+        async with Scene(tmp_path, ice_servers=[]) as sc:
+            a = await sc.add("Alice", at=(0, 0), real_browser=True, cfg=REAL)
+            b = await sc.add("Bobby", at=(2000, 0), real_browser=True, cfg=REAL)
+            await until(lambda: a.mic.get("state") == "ok" and b.mic.get("state") == "ok", 40, "fake microphones")
+            sc.world.enter("Alice", "Bobby")                     # 2000 yards apart, in one battleground
+            await until(lambda: (peer(a, "Bobby") or {}).get("state") == "CONNECTED"
+                        and (peer(b, "Alice") or {}).get("state") == "CONNECTED", 40, "both CONNECTED")
+            await until(lambda: stat(a, "Bobby", "gain", -1) == 1.0 and stat(b, "Alice", "gain", -1) == 1.0, 10, "full volume both ways")
+            await until(lambda: stat(a, "Bobby", "out") > 0.01 and stat(b, "Alice", "out") > 0.01, 20, "the voice comes out of the speakers' end")
+            s = peer(a, "Bobby")["stats"]
+            assert s["fx"] == "chain" and s["spatial"] == "mono" and s["az"] is None and s["boost"] == 1.0
+            # one player's own volume, above and below full, and the mute list
+            a.peers.set_volume("Bobby", 1.5)
+            await until(lambda: stat(a, "Bobby", "boost") == 1.5, 5, "150 percent")
+            a.peers.set_muted("Bobby", True)
+            await until(lambda: stat(a, "Bobby", "boost", -1) == 0, 5, "muted")
+            await asyncio.sleep(4)
+            assert a.fx_error == "", "a muted voice is not mistaken for a broken audio chain"
+            a.peers.set_muted("Bobby", False)
+            a.peers.set_volume("Bobby", 1.0)
+            # the battleground ends and they stand side by side in the world: the same call goes on, by distance and with a direction
+            sc.walk_to("Alice", "Bobby", 20)
+            sc.world.leave("Alice", "Bobby")
+            want = voice_gain(20, a.peers.cfg.curve)
+            await until(lambda: abs(stat(a, "Bobby", "gain", -1) - want) < 0.05, 10, "the volume for 20 yards")
+            await until(lambda: stat(a, "Bobby", "spatial", "") == "headphones" and stat(a, "Bobby", "out") > 0.005, 10, "its own chain again")
+            assert a.mic.get("pcs") == 1 and a.fx_error == ""
+    run(go())
