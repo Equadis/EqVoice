@@ -410,6 +410,7 @@ def test_what_each_player_is_doing_is_shared_over_the_voice_connection(tmp_path)
             await until(lambda: (peer(b, "Alice") or {}).get("state") == "CONNECTED" and (peer(a, "Bobby") or {}).get("state") == "CONNECTED", 40, "connected")
             vs = lambda app, who: (peer(app, who) or {}).get("vstate")             # noqa: E731
             await until(lambda: vs(b, "Alice") in ("o", "s") and vs(a, "Bobby") in ("o", "s"), 20, "each side learns the other's microphone is open (%r, %r)" % (vs(b, "Alice"), vs(a, "Bobby")))
+            await until(lambda: None not in (stat(a, "Bobby", "muted", None), stat(b, "Alice", "muted", None)), 10, "the first statistics")
             a._on_ui({"cmd": "mute", "value": True})
             await until(lambda: vs(b, "Alice") == "m", 15, "Alice mutes: Bobby's side shows muted")
             assert vs(a, "Bobby") in ("o", "s"), "and Bobby is unaffected"
