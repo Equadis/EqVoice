@@ -14,6 +14,10 @@ the game was started. Nothing is set to start with Windows and nothing stays beh
 
 Started by hand while a game is open it does the same for that game. Started by hand without one it says that it starts by itself, and ends.
 
+The "WoW: Forever" client loads no DLL, so there EqVoice is started by hand (the Start menu) or by a launcher that runs ``EqVoice.exe --game-pid`` after
+the game. That client is recognised by its folder and gets ``ForeverApp``, its own addon, settings of its own (<data folder>/forever) and, because its
+addon cannot be told anything, the settings in EqVoice's window, which opens the first time and from the tray icon.
+
 With arguments (--netcheck, --no-browser, the test flags) it is the ordinary command-line client, with the server address filled in
 from hub.txt when none is given. The game may be full screen, so nothing at start waits for a click: what the player should know is said by the tray icon.
 Whatever goes wrong is shown in words. Nothing is logged to disk: a test that wants to read along captures the program's output.
@@ -27,19 +31,25 @@ import subprocess
 import sys
 import time
 import traceback
+from functools import partial
 from pathlib import Path
 from typing import Optional
 
 from . import __version__, installer, procs, tray
 from .app import UI_DIR, App
 from .config import DEFAULTS, Config, default_home, remove_old_logs
+from .forever import ForeverApp
 from .logbuf import setup_logging
 
 log = logging.getLogger("eqvoice.launcher")
 TITLE = "EqVoice"
 BUILD_LABEL = "EqVoice %s" % __version__          # what the tray menu and the installer call this build
 
-NO_GAME = ("EqVoice starts by itself when you start WoW, and closes when you close it.\n\nThere is nothing to open here: just start the game.")
+NO_GAME = ("EqVoice starts by itself when you start WoW, and closes when you close it.\n\nThere is nothing to open here: just start the game.\n\n"
+           "WoW: Forever is the exception. Start the game first, then EqVoice.")
+
+
+ADDON_UPDATED = "The EqVoice addon in your game was just updated. Restart the game once, so that the game sees it."
 
 
 def switched_off_text(names: list) -> str:
@@ -134,8 +144,26 @@ def ensure_game(cfg: Config, wow: Optional[Path] = None) -> tuple:
     return wow, notes
 
 
+def ensure_forever(cfg: Config, folder: Path) -> tuple:
+    """``ensure_game`` for the Forever client, where the addon is all there is to install. That game switches new addons on by itself."""
+    cfg.bridge.wow_dir = str(folder)
+    try:
+        res = installer.install_addon(folder, name=installer.FOREVER_ADDON)
+    except installer.InstallError as e:
+        return folder, [str(e)]
+    log.info(res.words())
+    return folder, [ADDON_UPDATED] if res.changed or res.removed else []
+
+
+def open_games(forever: bool) -> list:
+    """The process ids of the open games of one kind."""
+    return [pid for pid, path in procs.find(installer.GAME_EXE) if installer.is_forever_dir(Path(path).parent if path else None) == forever]
+
+
 class Game:
     """The game this copy belongs to: the one that started it, or, for a copy started by hand, whatever game is open."""
+
+    forever = False                                           # the "WoW: Forever" client
 
     def __init__(self, pid: int = 0):
         self.pid = pid                                        # 0: started by hand
@@ -145,6 +173,8 @@ class Game:
         return any(p.alive() for p in self._all)
 
     def folder(self) -> Optional[Path]:
+        if self.forever:
+            return installer.forever_dir(Path(self._all[0].path).parent)
         for p in self._all:
             if p.path and installer.is_wow_dir(Path(p.path).parent):
                 return Path(p.path).parent
@@ -267,14 +297,15 @@ def start_tray(app: App, loop, title: str = "EqVoice") -> Optional[tray.Tray]:
     """The icon in the system tray, or None where there is nowhere to put one (or the player has switched it off, `ui.tray`).
 
     The menu is small and has no settings in it: which build this is, what EqVoice is doing, Restart, Exit.
-    (The settings are in the game.) A developer build (`ui.developer`) also has "Open developer window" and opens it on a double-click."""
+    (The settings are in the game.) A developer build (`ui.developer`) also has "Open developer window" and opens it on a double-click; so does
+    the Forever client's EqVoice, whose settings are in that window."""
     if not cfg_wants_tray(app.cfg) or not tray.available():
         return None
-    developer = bool(app.cfg.ui.get("developer"))
+    developer, panel = bool(app.cfg.ui.get("developer")), app.game_panel
     holder: dict = {}
 
     def activate() -> None:                               # a double-click, on the tray's own thread
-        if developer:
+        if developer or not panel:
             if not tray.show_window(title):
                 loop.call_soon_threadsafe(lambda: asyncio.ensure_future(app.reopen_window()))
         elif holder.get("tray") is not None:
@@ -286,7 +317,7 @@ def start_tray(app: App, loop, title: str = "EqVoice") -> Optional[tray.Tray]:
     items = [("Restart EqVoice", lambda: loop.call_soon_threadsafe(lambda: restart_program(app)))]
     t = tray.Tray(UI_DIR / "eqvoice.ico", "EqVoice", activate, quit_program, items=items, header=BUILD_LABEL,
                   status=lambda: holder["tray"].status_text if holder.get("tray") else "",
-                  open_label="Open developer window" if developer else None, quit_label="Exit EqVoice")
+                  open_label="Open settings" if not panel else "Open developer window" if developer else None, quit_label="Exit EqVoice")
     holder["tray"] = t
     if not t.start():
         log.info("no tray icon: %s", t.error)
@@ -341,7 +372,8 @@ async def run_app(cfg: Config, welcome: bool, game: Optional[Game] = None, notes
     fake = bool(os.environ.get("EQVOICE_FAKE_MEDIA"))
     if fake:
         cfg.audio.keyboard_filter = False
-    app = App(cfg, launch_browser=not os.environ.get("EQVOICE_NO_BROWSER"), headless=bool(os.environ.get("EQVOICE_HEADLESS")),
+    make = partial(ForeverApp, game_pid=game.pid) if game is not None and game.forever else App
+    app = make(cfg, launch_browser=not os.environ.get("EQVOICE_NO_BROWSER"), headless=bool(os.environ.get("EQVOICE_HEADLESS")),
               fake_media=fake, mute_audio=bool(os.environ.get("EQVOICE_MUTE_AUDIO")), quit_on_window_close=True)
     app.game_pid = game.pid if game is not None else 0
     icon, icon_task, hide_task = None, None, None
@@ -351,7 +383,8 @@ async def run_app(cfg: Config, welcome: bool, game: Optional[Game] = None, notes
     # find again is worse than a button on the taskbar.
     app.tray_only = icon is not None and cfg_wants_tray_only(cfg)
     developer = bool(cfg.ui.get("developer"))
-    app.engine_on_demand = app.tray_only and not developer and bool(cfg.ui.get("engine_on_demand", True))
+    window = developer or not app.game_panel                # a window of EqVoice's own. (Starting the engine ends what holds its profile, that window too)
+    app.engine_on_demand = app.tray_only and not window and bool(cfg.ui.get("engine_on_demand", True))
     if icon is not None:
         app.notify_user = icon.notify
     log.info("%s starting%s", BUILD_LABEL, " (developer build)" if developer else "")
@@ -363,10 +396,11 @@ async def run_app(cfg: Config, welcome: bool, game: Optional[Game] = None, notes
         icon_task = asyncio.create_task(keep_tray_tip(app, icon))
     if app.tray_only:
         hide_task = asyncio.create_task(keep_engine_hidden(app))
-    if developer and app.tray_only and welcome:
-        await app.open_ui_window()                          # a developer build: the window as well
+    if window and app.tray_only and welcome:
+        await app.open_ui_window()
     if icon is not None and (notes or welcome):
-        icon.notify(BUILD_LABEL, " ".join(notes) or "EqVoice is on. It lives here while you play, and a short setup appears in the game.")
+        icon.notify(BUILD_LABEL, " ".join(notes) or "EqVoice is on. It lives here while you play, %s." % (
+            "and a short setup appears in the game" if app.game_panel else "and a double-click opens its settings"))
     try:
         await app.wait_closed()
     finally:
@@ -390,13 +424,13 @@ def slot_home(base: Path, slot: int) -> Path:
     return Path(base) if slot <= 1 else Path(base) / ("copy-%d" % slot)
 
 
-def take_slot(by_game: bool, wait_s: float = 20.0) -> SingleInstance:
+def take_slot(by_game: bool, wait_s: float = 20.0, forever: bool = False) -> SingleInstance:
     """This copy's place. A game that is closed and started again at once finds the old copy still ending: its successor waits for its place (and its
     settings) instead of becoming a second copy, which only a second game window is for."""
     end = time.monotonic() + wait_s
     while True:
-        inst = SingleInstance()
-        if not by_game or inst.slot == 1 or time.monotonic() > end or 1 < inst.slot <= len(procs.find(installer.GAME_EXE)):
+        inst = SingleInstance("Local\\EqVoice-forever") if forever else SingleInstance()
+        if not by_game or inst.slot == 1 or time.monotonic() > end or 1 < inst.slot <= len(open_games(forever)):
             return inst
         inst.release()
         time.sleep(0.25)
@@ -404,25 +438,30 @@ def take_slot(by_game: bool, wait_s: float = 20.0) -> SingleInstance:
 
 def double_click(home: Optional[Path] = None, game_pid: int = 0) -> int:
     base = Path(home or default_home())
-    inst = take_slot(bool(game_pid))
+    by_game, others = bool(game_pid), open_games(True)
+    forever = game_pid in others if by_game else bool(others)        # by hand: for the Forever game, the 1.12 one starts its own copy
+    if forever:
+        base, game_pid = base / "forever", game_pid or others[0]
+    inst = take_slot(by_game, forever=forever)
     try:
-        if inst.already or (inst.slot > 1 and not game_pid and not os.environ.get("EQVOICE_NO_GAME_WATCH")):
+        if inst.already or (inst.slot > 1 and not by_game and not os.environ.get("EQVOICE_NO_GAME_WATCH")):
             base.mkdir(parents=True, exist_ok=True)
-            if not game_pid:
+            if not by_game:
                 installer.message(TITLE, "EqVoice is already running. Its icon is in the system tray, by the clock.")
             return 0
         home = slot_home(base, inst.slot)
         home.mkdir(parents=True, exist_ok=True)
         remove_old_logs(base)
-        return _double_click(home, inst, game_pid)
+        return _double_click(home, inst, game_pid, forever)
     finally:
         inst.release()
 
 
-def _double_click(home: Path, inst: "SingleInstance", game_pid: int = 0) -> int:
+def _double_click(home: Path, inst: "SingleInstance", game_pid: int = 0, forever: bool = False) -> int:
     game = None
     if not os.environ.get("EQVOICE_NO_GAME_WATCH"):          # (set by the exe's own tests, which have no game)
         game = Game(game_pid)
+        game.forever = forever
         if not game.alive():
             log.info("no game is running: nothing to do")
             if not game_pid:
@@ -441,7 +480,7 @@ def _double_click(home: Path, inst: "SingleInstance", game_pid: int = 0) -> int:
             cfg.bridge.wow_dir = Config.load(home.parent).bridge.wow_dir
         except Exception:                                                                           # noqa: BLE001
             pass
-    wow, notes = ensure_game(cfg, game.folder() if game is not None else None)
+    wow, notes = (ensure_forever if forever else ensure_game)(cfg, game.folder() if game is not None else None)
     if wow is None:
         installer.message(TITLE, "EqVoice could not find your game folder, so it is closing. Run the EqVoice setup again.", "warn")
         return 1
@@ -454,7 +493,8 @@ def _double_click(home: Path, inst: "SingleInstance", game_pid: int = 0) -> int:
         log.warning("could not save the settings: %s", e)
     cfg.bridge.claim = True                          # (not saved) serve a game no other copy has: two windows, two copies, never the same character
     code = asyncio.run(run_app(cfg, welcome, game, tuple(notes)))
-    log.info(installer.enable_addon(wow).words())    # the game is closed now, so its list of addons can be written
+    if not forever:
+        log.info(installer.enable_addon(wow).words())    # the game is closed now, so its list of addons can be written
     return code
 
 

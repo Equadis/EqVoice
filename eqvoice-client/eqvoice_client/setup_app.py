@@ -8,11 +8,15 @@
   3. puts the addon and the extension (EqVoice.dll, and ClassicAPI.dll if the game has none) into the game, and switches the addon on for every character
   4. registers the program in Settings > Apps, so it can be uninstalled
 
+It finds the "WoW: Forever" client too, and one of the two games is enough. That one gets only its addon, and EqVoice a shortcut in the Start menu,
+because nothing in that game can start it.
+
 Nothing is set to start with Windows, and an entry that an older EqVoice left there is removed. EqVoice.dll starts the program when the game starts, and
 the program ends when the game does. An upgrade keeps the player's settings and deletes the logs
 of earlier versions. Setup itself writes no log.
 
-``--silent --game <folder>`` is how EqUpdater runs it: no window, and the exit code says how it went (EXIT_*). ``EQVOICE_SETUP_*`` environment variables
+``--silent --game <folder>`` is how EqUpdater runs it: no window, and the exit code says how it went (EXIT_*). With ``--game`` (either client) no other
+game is looked for, but one that an earlier setup served is kept up to date. ``EQVOICE_SETUP_*`` environment variables
 point the exe's own test at scratch folders.
 
 ``EqVoice.exe --uninstall`` (what Settings > Apps runs) takes it all away again: the program, the addon, the extension, the bridge files in the game's
@@ -32,7 +36,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Sequence
 
 from . import __version__, browser, installer, procs
 from .config import remove_old_logs
@@ -71,7 +75,7 @@ def default_data_dir() -> Path:
 
 
 def start_menu_dir() -> Path:
-    """Where EqVoice 1.0 put its shortcuts. There are none now: the program starts with the game."""
+    """For the shortcut that starts EqVoice for the Forever client. (1.12 starts it by itself; EqVoice 1.0 had shortcuts here too.)"""
     base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "EqVoice"
 
@@ -108,7 +112,8 @@ class Manifest:
     install_dir: str
     wow_dir: str = ""
     addon_dir: str = ""
-    start_menu: str = ""                           # (1.0: the folder of its shortcuts)
+    start_menu: str = ""                           # the folder of the shortcut, if there is one
+    forever_dir: str = ""
     data_dir: str = ""
     time: float = 0.0
 
@@ -176,8 +181,21 @@ def registered_manifest_dir(uninstall_root: str = UNINSTALL_ROOT) -> Optional[Pa
         return None
 
 
+def make_shortcut(link: Path, target: Path) -> bool:
+    """A .lnk through Windows' own scripting object (no extra package)."""
+    link.parent.mkdir(parents=True, exist_ok=True)
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('%s'); $s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.Save()"
+              % tuple(str(p).replace("'", "''") for p in (link, target, target.parent)))
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, timeout=30,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        log.exception("no shortcut")
+    return link.exists()
+
+
 def remove_shortcuts(menu_dir: Path) -> bool:
-    """The Start menu folder of EqVoice 1.0, if it is that."""
+    """EqVoice's folder in the Start menu, if it is that."""
     if not (Path(menu_dir) / "EqVoice.lnk").is_file():
         return False
     shutil.rmtree(menu_dir, ignore_errors=True)
@@ -269,17 +287,31 @@ def tidy_data(data: Path) -> None:
     browser.trim_home(data)
 
 
-def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[Path] = None, extension_src: Optional[Path] = None,
-            hub_txt: Optional[Path] = None, uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT, menu_dir: Optional[Path] = None,
+def _save_game(data: Path, folder: Path) -> None:
+    """The game's folder is the one thing the program would otherwise have to look for."""
+    try:
+        data.mkdir(parents=True, exist_ok=True)
+        cfgfile = data / "config.json"
+        cfg = json.loads(cfgfile.read_text(encoding="utf-8")) if cfgfile.exists() else {}
+        cfg.setdefault("bridge", {})["wow_dir"] = str(folder)
+        cfgfile.write_text(json.dumps(cfg, indent=2, sort_keys=True), encoding="utf-8")
+    except (OSError, ValueError, TypeError) as e:
+        log.warning("could not save the game folder in the settings: %s", e)
+
+
+def install(payload: Path, install_dir: Path, wow: Optional[Path], forever: Optional[Path] = None, *, addon_src: Optional[Path] = None, extension_src: Optional[Path] = None,
+            forever_src: Optional[Path] = None, hub_txt: Optional[Path] = None, uninstall_root: str = UNINSTALL_ROOT, run_root: str = RUN_ROOT, menu_dir: Optional[Path] = None,
             data_dir: Optional[Path] = None, registry: bool = True, stop: Callable[[Path], int] = stop_running,
             step: Callable[[float, str], None] = lambda fraction, text: None) -> InstallReport:
-    """Put EqVoice in place. ``payload`` is the folder of the program to install. Raises SetupError if it cannot. ``step`` hears how far it is."""
-    install_dir, wow, payload = Path(install_dir), Path(wow), Path(payload)
+    """Put EqVoice in place, for the 1.12 game in ``wow``, the Forever client in ``forever``, or both. ``payload`` is the folder of the program to
+    install. Raises SetupError if it cannot. ``step`` hears how far it is."""
+    install_dir, payload = Path(install_dir), Path(payload)
     if not (payload / EXE_NAME).is_file():
         raise SetupError("The setup file is damaged: EqVoice.exe is missing from it. Download it again.")
-    if installer.game_is_open(wow):
+    if wow is not None and installer.game_is_open(wow):
         raise SetupError("Close WoW first: it is using the files that have to be replaced.", EXIT_GAME_OPEN)
-    rep = InstallReport(Manifest(__version__, str(install_dir), wow_dir=str(wow), data_dir=str(data_dir or default_data_dir()), time=time.time()),
+    data = Path(data_dir or default_data_dir())
+    rep = InstallReport(Manifest(__version__, str(install_dir), wow_dir=str(wow or ""), forever_dir=str(forever or ""), data_dir=str(data), time=time.time()),
                         upgraded=(install_dir / EXE_NAME).exists())
     step(0.05, "Getting ready…")
     stop(install_dir)
@@ -291,44 +323,49 @@ def install(payload: Path, install_dir: Path, wow: Path, *, addon_src: Optional[
         _put_program(payload, install_dir, extra)
     except OSError as e:
         raise SetupError("EqVoice could not be copied to %s: %s." % (install_dir, e.strerror or e), EXIT_DENIED if isinstance(e, PermissionError) else EXIT_FAILED) from e
-    tidy_data(Path(rep.manifest.data_dir))
+    tidy_data(data)
     try:
         step(0.65, "Adding it to the game…")
-        rep.extension = installer.install_extension(wow, extension_src)
-        res = installer.install_addon(wow, addon_src)
+        if wow is not None:
+            rep.extension = installer.install_extension(wow, extension_src)
+            res = installer.install_addon(wow, addon_src)
+            rep.addon, rep.manifest.addon_dir = res.words(), str(res.folder)
+        if forever is not None:
+            res = installer.install_addon(forever, forever_src, installer.FOREVER_ADDON)
+            rep.addon = "; ".join(filter(None, (rep.addon, res.words())))
     except installer.InstallError as e:
         raise SetupError(str(e), EXIT_GAME_OPEN if e.in_use else EXIT_DENIED if e.permission else EXIT_FAILED) from e
-    rep.addon = res.words()
-    rep.manifest.addon_dir = str(res.folder)
-    rep.enabled = installer.enable_addon(wow).words()
     step(0.9, "Finishing…")
-    missing = missing_mods(wow)
-    if missing:
-        rep.warnings.append(mods_text(missing))
+    if wow is not None:
+        rep.enabled = installer.enable_addon(wow).words()
+        missing = missing_mods(wow)
+        if missing:
+            rep.warnings.append(mods_text(missing))
+        _save_game(data, wow)
+    if forever is not None:
+        _save_game(data / "forever", forever)
     if not browser.find_browser(None):
         rep.warnings.append("EqVoice needs Microsoft Edge or Google Chrome to carry the voice, and neither was found. Install Edge.")
-    # the game's folder is the one thing the program would otherwise have to look for
-    try:
-        cfgdir = Path(data_dir or default_data_dir())
-        cfgdir.mkdir(parents=True, exist_ok=True)
-        cfgfile = cfgdir / "config.json"
-        cfg = json.loads(cfgfile.read_text(encoding="utf-8")) if cfgfile.exists() else {}
-        cfg.setdefault("bridge", {})["wow_dir"] = str(wow)
-        cfgfile.write_text(json.dumps(cfg, indent=2, sort_keys=True), encoding="utf-8")
-    except (OSError, ValueError, TypeError) as e:
-        log.warning("could not save the game folder in the settings: %s", e)
+    if menu_dir is not None:
+        remove_shortcuts(Path(menu_dir))
+        if forever is not None and make_shortcut(Path(menu_dir) / "EqVoice.lnk", install_dir / EXE_NAME):
+            rep.manifest.start_menu = str(menu_dir)
     rep.manifest.save(install_dir / MANIFEST)
     if registry:
         write_registration(rep.manifest, uninstall_root)
         rep.autostart_removed = remove_autostart(run_root)
-    if menu_dir is not None:
-        remove_shortcuts(Path(menu_dir))
     step(1.0, "Done.")
     return rep
 
 
 READY = ("Start WoW the way you always do. EqVoice starts with it and closes with it.\n"
          "The first time, a short setup in the game helps you with your microphone.")
+READY_FOREVER = ("For WoW: Forever, start the game and then EqVoice, from the Start menu. It closes with the game.\n"
+                 "If the game is open now, restart it once.")
+
+
+def ready_text(m: Manifest) -> str:
+    return "\n\n".join(text for text, folder in ((READY, m.wow_dir), (READY_FOREVER, m.forever_dir)) if folder)
 
 
 # ------------------------------------------------------------------------------------------------- uninstall
@@ -359,6 +396,11 @@ def uninstall(install_dir: Path, *, keep_data: bool = True, uninstall_root: str 
     if m and m.addon_dir and Path(m.addon_dir).exists():
         shutil.rmtree(m.addon_dir, ignore_errors=True)
         done.append("addon removed from the game: %s" % m.addon_dir)
+    if m and m.forever_dir:
+        addon = Path(m.forever_dir) / "Interface" / "AddOns" / installer.FOREVER_ADDON
+        if addon.exists():
+            shutil.rmtree(addon, ignore_errors=True)
+            done.append("addon removed from the game: %s" % addon)
     if m and m.wow_dir:
         custom = Path(m.wow_dir) / "CustomData"
         n = 0
@@ -407,8 +449,9 @@ def bundled(name: str) -> Optional[Path]:
     return None
 
 
-def _option(argv: list, name: str) -> str:
-    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else ""
+def _games(argv: list) -> list:
+    """The folders named with ``--game``, which may be there twice."""
+    return [folder for name, folder in zip(argv, argv[1:]) if name == "--game" and folder]
 
 
 def _saved_game(data: Path) -> str:
@@ -418,7 +461,20 @@ def _saved_game(data: Path) -> str:
         return ""
 
 
-def do_setup(game: str = "", ask: Optional[Callable[[], Optional[Path]]] = None, step: Callable[[float, str], None] = lambda f, t: None,
+def _named_games(games: Sequence[str], root: Path) -> tuple:
+    """(1.12 folder, Forever folder) for the folders given, and for the other client the one that the EqVoice in ``root`` was installed for."""
+    wow = next((Path(g) for g in games if installer.is_wow_dir(g)), None)
+    forever = next(filter(None, map(installer.forever_dir, games)), None)
+    if len([g for g in (wow, forever) if g]) < len(games):
+        return None, None
+    before = Manifest.load(root / MANIFEST)
+    if before is not None:
+        wow = wow or (Path(before.wow_dir) if before.wow_dir and installer.is_wow_dir(before.wow_dir) else None)
+        forever = forever or installer.forever_dir(before.forever_dir)
+    return wow, forever
+
+
+def do_setup(games: Sequence[str] = (), ask: Optional[Callable[[], Optional[Path]]] = None, step: Callable[[float, str], None] = lambda f, t: None,
              wait_for_close: Optional[Callable[[Path], None]] = None) -> InstallReport:
     """The whole installation, for the window and for the silent run. ``ask`` chooses the game folder when it cannot be found; ``wait_for_close``
     returns once the game is closed (a silent run has neither: it says so with its exit code)."""
@@ -428,21 +484,32 @@ def do_setup(game: str = "", ask: Optional[Callable[[], Optional[Path]]] = None,
     payload = bundled("payload/EqVoice") or bundled("EqVoice")
     if payload is None:
         raise SetupError("This setup file is damaged: EqVoice is missing from it. Please download it again.")
-    if game:
-        wow = Path(game) if installer.is_wow_dir(Path(game)) else None
+    root = Path(env.get("EQVOICE_SETUP_ROOT") or default_install_dir())
+    if games:
+        wow, forever = _named_games(games, root)
     else:
         step(0.0, "Looking for your game…")
-        wow = installer.find_wow_dir(_saved_game(data), ask=ask)
-    if wow is None:
+        forever = installer.find_forever_dir(_saved_game(data / "forever"))
+
+        def choose() -> Optional[Path]:
+            nonlocal forever
+            folder = ask()
+            forever = installer.forever_dir(folder)
+            return None if forever else folder
+        wow = installer.find_wow_dir(_saved_game(data), ask=choose if ask is not None and forever is None else None)
+    if wow is None and forever is None:
         raise SetupError("EqVoice needs your game folder, the one with WoW.exe. Nothing was installed.", EXIT_NO_GAME)
-    if wait_for_close is not None:
+    if wow is not None and wait_for_close is not None:
         wait_for_close(wow)
-    if not installer.writable(wow):
-        if ask is not None and not installer.is_admin() and installer.relaunch_as_admin(["--game", str(wow)]):       # Windows asks; EqVoice does not
-            raise SystemExit(EXIT_OK)
-        raise SetupError("Windows does not let EqVoice write into your game folder:\n%s" % wow, EXIT_DENIED)
-    rep = install(payload, Path(env.get("EQVOICE_SETUP_ROOT") or default_install_dir()), wow, hub_txt=bundled("payload/hub.txt"),
-                  addon_src=bundled("addon/EqVoice"), registry=not env.get("EQVOICE_SETUP_NO_REGISTRY"),
+    served = [folder for folder in (wow, forever) if folder is not None]
+    for folder in served:
+        if not installer.writable(folder):
+            if ask is not None and not installer.is_admin() and installer.relaunch_as_admin(          # Windows asks; EqVoice does not
+                    [arg for g in served for arg in ("--game", str(g))]):
+                raise SystemExit(EXIT_OK)
+            raise SetupError("Windows does not let EqVoice write into your game folder:\n%s" % folder, EXIT_DENIED)
+    rep = install(payload, root, wow, forever, hub_txt=bundled("payload/hub.txt"), addon_src=bundled("addon/EqVoice"),
+                  forever_src=bundled("addon/" + installer.FOREVER_ADDON), registry=not env.get("EQVOICE_SETUP_NO_REGISTRY"),
                   uninstall_root=(reg_base + r"\Uninstall") if reg_base else UNINSTALL_ROOT, run_root=(reg_base + r"\Run") if reg_base else RUN_ROOT,
                   menu_dir=None if env.get("EQVOICE_SETUP_NO_SHORTCUTS") else start_menu_dir(), data_dir=data, step=step)
     log.info("%s", rep.words())
@@ -452,12 +519,12 @@ def do_setup(game: str = "", ask: Optional[Callable[[], Optional[Path]]] = None,
 def run_setup(argv: Optional[list] = None) -> int:
     """What a double-click on EqVoice-Setup.exe does; ``--silent`` does the same without a window."""
     argv = list(argv or [])
-    game = _option(argv, "--game") or os.environ.get("EQVOICE_SETUP_WOW") or ""
+    games = _games(argv) or list(filter(None, [os.environ.get("EQVOICE_SETUP_WOW")]))
     if "--silent" not in argv and not os.environ.get("EQVOICE_SETUP_SILENT"):
         from .setup_window import run
-        return run(game)
+        return run(games)
     try:
-        do_setup(game)
+        do_setup(games)
         return EXIT_OK
     except SetupError as e:
         log.error("%s", e)

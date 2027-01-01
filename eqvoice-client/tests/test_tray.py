@@ -162,6 +162,8 @@ def test_show_window_finds_a_window_titled_exactly_eqvoice_and_no_other():
 class FakeApp:
     """What start_tray needs of the App, and what it asks of it."""
 
+    game_panel = True
+
     def __init__(self, tray_setting=True, developer=False):
         from eqvoice_client.config import Config
         self.cfg = Config.load(Path(__import__("tempfile").mkdtemp(prefix="eqvoice-tray-")), {"ui": {"tray": tray_setting, "developer": developer}})
@@ -379,6 +381,27 @@ def test_a_developer_build_also_has_its_window():
         try:
             lines = menu_lines(icon)
             assert "Open developer window" in lines and lines[-1] == "Exit EqVoice", lines
+        finally:
+            icon.stop()
+    asyncio.run(go())
+
+
+def test_without_a_panel_in_the_game_the_settings_are_in_the_window():
+    import asyncio
+    from eqvoice_client import launcher
+
+    async def go():
+        app = FakeApp()
+        app.game_panel = False
+        icon = launcher.start_tray(app, asyncio.get_running_loop(), title="EqVoice-nobody-has-this-title")
+        try:
+            assert "Open settings" in menu_lines(icon)
+            tray.user32.PostMessageW(icon.hwnd, tray.WM_TRAY, 1, tray.WM_LBUTTONDBLCLK)
+            for _ in range(100):
+                if app.reopened:
+                    break
+                await asyncio.sleep(0.02)
+            assert app.reopened == 1
         finally:
             icon.stop()
     asyncio.run(go())

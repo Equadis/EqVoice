@@ -10,7 +10,7 @@ from eqvoice_client import installer, launcher
 from eqvoice_client.config import Config
 
 from scene import FakePage, Scene, run, until
-from test_installer import make_addon, make_game, put_list
+from test_installer import make_addon, make_forever, make_game, put_list
 
 
 RealSingleInstance = launcher.SingleInstance
@@ -531,3 +531,77 @@ def test_a_server_somewhere_else_is_never_hosted_from_here():
         hub = launcher.LocalHub(url)
         assert hub.enabled is False
         assert asyncio.run(hub.ensure()) is False and hub.runner is None, url
+
+
+# ------------------------------------------------------------------------------ the "WoW: Forever" client
+
+@pytest.fixture
+def forever_env(tmp_path, double_click_env, monkeypatch):
+    """A Forever game (process 77) and a 1.12 game (process 4321) are both open."""
+    seen, d, home = double_click_env
+    game = make_forever(tmp_path / "Forever")
+    procs = [(4321, str(tmp_path / "Game" / "WoW.exe")), (77, str(game / "Wow.exe"))]
+    monkeypatch.setattr(launcher.procs, "find", lambda *names: procs)
+    names = []
+    monkeypatch.setattr(launcher, "SingleInstance", lambda *name: names.append(name) or NotRunning())
+
+    class Open(OpenGame):
+        def __init__(self, pid=0):
+            super().__init__(pid, game if pid == 77 else tmp_path / "Game")
+    monkeypatch.setattr(launcher, "Game", Open)
+    return seen, d, home, game, names, procs
+
+
+@pytest.mark.parametrize("pid", [77, 0])
+def test_the_forever_client_gets_its_own_eqvoice(forever_env, pid):
+    seen, d, home, game, names, _ = forever_env
+    assert launcher.double_click(home, pid) == 0
+    assert seen["game"].forever and seen["game"].pid == 77, "also when started by hand: the other game starts its own copy"
+    assert names == [("Local\\EqVoice-forever",)], "and the two do not wait for each other"
+    assert seen["cfg"].home == home / "forever" and seen["cfg"].bridge.wow_dir == str(game) and seen["welcome"]
+    assert (game / "Interface" / "AddOns" / "EqVoiceForever" / "Core.lua").exists() and "Restart the game" in seen["notes"][0]
+    assert not (home / "config.json").exists() and d.messages == []
+    launcher.double_click(home, pid)
+    assert seen["notes"] == () and not seen["welcome"]
+
+
+def test_beside_an_open_forever_client_the_other_game_is_served_as_ever(forever_env, setup_env):
+    seen, d, home, game, names, _ = forever_env
+    assert launcher.double_click(home, 4321) == 0
+    assert not seen["game"].forever and seen["cfg"].home == home and seen["cfg"].bridge.wow_dir == str(setup_env["wow"]) and names == [()]
+    assert not (game / "Interface" / "AddOns" / "EqVoiceForever").exists()
+
+
+def test_a_second_window_is_counted_per_client(forever_env, monkeypatch):
+    *_, procs = forever_env
+    slots = [2, 1]
+    monkeypatch.setattr(launcher, "SingleInstance", lambda *name: type("Slot", (NotRunning,), {"slot": slots.pop(0)})())
+    monkeypatch.setattr(launcher.time, "sleep", lambda s: None)
+    assert launcher.take_slot(True, forever=True).slot == 1, "one Forever window and one of the other game: no second Forever copy"
+    procs.append((78, procs[1][1]))
+    slots[:] = [2]
+    assert launcher.take_slot(True, forever=True).slot == 2
+
+
+def test_the_program_for_the_forever_client_has_a_window(monkeypatch, tmp_path):
+    """run_app with everything real but the browser and the tray icon."""
+    from types import SimpleNamespace
+    from eqvoice_client.forever import ForeverApp
+    opened, told = [], []
+
+    async def window(self, url, role=None, fresh=True):
+        opened.append((type(self).__name__, role, self.source.pid))
+        if role == "ui":
+            self.request_quit()
+    monkeypatch.setattr(ForeverApp, "_launch_window", window)
+    monkeypatch.setattr(launcher, "start_tray", lambda app, loop: SimpleNamespace(notify=lambda *a: told.append(a[1]), stop=lambda: None, set_tooltip=lambda t: None))
+    monkeypatch.setattr(launcher.tray, "hide_windows", lambda title: (1, 0))
+    for name in ("EQVOICE_HEADLESS", "EQVOICE_NO_BROWSER"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = Config.load(tmp_path / "h")
+    cfg.ui.port = 0
+    game = OpenGame(77, tmp_path)
+    game.forever = True
+    asyncio.run(asyncio.wait_for(launcher.run_app(cfg, True, game), 20))
+    assert opened == [("ForeverApp", "engine", 77), ("ForeverApp", "ui", 77)], "the engine first: starting it would end the window"
+    assert "double-click" in told[0] and "in the game" not in told[0]

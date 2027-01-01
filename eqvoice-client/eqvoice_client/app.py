@@ -166,6 +166,7 @@ VOICE_PICTURES = ("voice-speaking.png", "voice-open.png", "voice-known.png", "vo
 
 class App:
     peer_manager = PeerManager
+    game_panel = True                                            # the settings are in the game (ForeverApp: only in the window)
 
     def __init__(self, cfg: Config, source: Optional[BridgeSource] = None, *, headless: bool = False,
                  launch_browser: Optional[bool] = None, fake_media: bool = False, mute_audio: bool = False,

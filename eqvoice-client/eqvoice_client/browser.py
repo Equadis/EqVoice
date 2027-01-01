@@ -128,7 +128,8 @@ def stop_profile(profile: Path) -> int:
 
 def trim_home(base: Path) -> None:
     """The caches of every copy's profile in the data folder ``base``, while EqVoice is not running."""
-    for profile in [Path(base) / "browser-profile"] + sorted(Path(base).glob("copy-*/browser-profile")):
+    base = Path(base)
+    for profile in [p for d in (base, base / "forever") for p in [d / "browser-profile"] + sorted(d.glob("copy-*/browser-profile"))]:
         trim_profile(profile)
 
 

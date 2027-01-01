@@ -1,10 +1,12 @@
 """One-click setup: finding the game, installing the addon, and the server address."""
+import json
 from pathlib import Path
 
 import pytest
 
 from eqvoice_client import installer
 
+REAL_FIND_FOREVER_DIR, REAL_LAUNCHER_FOREVER_DIR = installer.find_forever_dir, installer.launcher_forever_dir      # (conftest.py hides them)
 ADDON = Path(__file__).resolve().parents[2] / "eqvoice-addon" / "EqVoice"
 
 
@@ -363,3 +365,56 @@ def test_a_write_that_is_refused_puts_back_what_was_there(tmp_path, monkeypatch,
     assert e.value.permission and "dlls.txt" in str(e.value)
     assert (wow / "EqVoice.dll").read_bytes() == b"native-old" and not (wow / "ClassicAPI.dll").exists()
     assert not list(wow.glob("*tmp*")), "and no temporary file was left in the game folder"
+
+
+# ------------------------------------------------------------------------------ the "WoW: Forever" client
+
+def make_forever(root):
+    """An install as OctoLauncher lays it out. Returns the game folder."""
+    game = root / "_forever_"
+    (game / "Interface" / "AddOns").mkdir(parents=True)
+    (game / "Wow.exe").write_bytes(b"MZ")
+    (root / ".octo-forever").write_text("x")
+    return game
+
+
+def test_the_two_games_are_never_taken_for_each_other(tmp_path, monkeypatch):
+    classic, forever = make_game(tmp_path / "Game"), make_forever(tmp_path / "OctoWoW Forever")
+    assert installer.is_wow_dir(classic) and not installer.is_forever_dir(classic) and installer.forever_dir(classic) is None
+    assert installer.is_forever_dir(forever) and not installer.is_wow_dir(forever)
+    assert installer.forever_dir(forever.parent) == forever == installer.forever_dir(str(forever)), "its root stands for it"
+    assert installer.forever_dir("") is installer.forever_dir(None) is None
+    monkeypatch.setattr(installer, "running_wow_dirs", lambda: [forever])
+    monkeypatch.setattr(installer, "registry_wow_dirs", lambda: [forever])
+    monkeypatch.setattr(installer, "common_wow_dirs", lambda: [forever, classic])
+    assert installer.find_wow_dir(str(forever)) == classic
+
+
+def test_where_the_forever_client_is_looked_for(tmp_path, monkeypatch):
+    a, b, c = (make_forever(tmp_path / n / "OctoWoW Forever") for n in "abc")
+    monkeypatch.setattr(installer, "running_wow_dirs", lambda: [])
+    monkeypatch.setattr(installer, "fixed_drives", lambda: [tmp_path / "c"])
+    monkeypatch.setattr(installer, "launcher_forever_dir", REAL_LAUNCHER_FOREVER_DIR)
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    notes = tmp_path / "octo-launcher" / "forever-beta.json"
+    notes.parent.mkdir()
+    assert REAL_FIND_FOREVER_DIR() == c, "the usual places"
+    for text in ("", "[]", "{}", '{"installDir": 5}'):
+        notes.write_text(text)
+        assert REAL_FIND_FOREVER_DIR() == c, text
+    notes.write_text(json.dumps({"installDir": str(b.parent), "gameFolder": "_forever_"}))
+    assert REAL_FIND_FOREVER_DIR() == b, "where OctoLauncher says it is"
+    monkeypatch.setattr(installer, "running_wow_dirs", lambda: [make_game(tmp_path / "Classic"), a])
+    assert REAL_FIND_FOREVER_DIR() == a, "a running game"
+    assert REAL_FIND_FOREVER_DIR(str(c)) == c
+
+
+def test_the_forever_addon_goes_in_beside_the_others(tmp_path):
+    game = make_forever(tmp_path / "Forever")
+    other = game / "Interface" / "AddOns" / "OctoVoice"
+    other.mkdir()
+    (other / "OctoVoice.toc").write_text("x")
+    res = installer.install_addon(game, name=installer.FOREVER_ADDON)
+    assert sorted(f.name for f in (game / "Interface" / "AddOns" / "EqVoiceForever").iterdir()) == ["Core.lua", "EqVoiceForever.toc", "Frame.lua"]
+    assert res.changed == 3 and other.exists() and not (game / "Interface" / "AddOns" / "EqVoice").exists()
+    assert installer.install_addon(game, name=installer.FOREVER_ADDON).changed == 0

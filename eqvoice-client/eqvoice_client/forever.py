@@ -151,6 +151,7 @@ class ForeverPeers(PeerManager):
 
 class ForeverApp(App):
     peer_manager = ForeverPeers
+    game_panel = False
     SAY_EVERY_S = 1.0
 
     def __init__(self, cfg, source: Optional[ForeverSource] = None, *, game_pid: int = 0, **kw):

@@ -8,6 +8,8 @@ import pytest
 
 from eqvoice_client import setup_app
 
+from test_installer import make_forever
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows registry and shortcuts")
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -265,3 +267,60 @@ def test_the_silent_run_and_its_exit_codes(world, monkeypatch):
     assert setup_app.run_uninstall(["--quiet", "--keep-folder"]) == 0
     assert (w["install"] / "EqVoice.exe").exists(), "the caller deletes the folder"
     assert not (w["wow"] / "EqVoice.dll").exists() and not (w["wow"] / "Interface" / "AddOns" / "EqVoice").exists()
+
+
+# ------------------------------------------------------------------------------ the "WoW: Forever" client
+
+def test_both_games_are_served_and_both_are_left_clean(world, tmp_path):
+    w, forever = world, make_forever(tmp_path / "Forever")
+    rep = do_install(w, forever=forever)
+    addon = forever / "Interface" / "AddOns" / "EqVoiceForever"
+    assert (addon / "EqVoiceForever.toc").exists() and (w["wow"] / "Interface" / "AddOns" / "EqVoice" / "EqVoice.toc").exists()
+    assert sorted(f.name for f in forever.iterdir()) == ["Interface", "Wow.exe"], "nothing but the addon goes into this client"
+    assert json.loads((w["data"] / "forever" / "config.json").read_text())["bridge"]["wow_dir"] == str(forever)
+    assert json.loads((w["data"] / "config.json").read_text())["bridge"]["wow_dir"] == str(w["wow"])
+    assert (w["menu"] / "EqVoice.lnk").is_file(), "a way to start it: nothing in that game can"
+    text = setup_app.ready_text(rep.manifest)
+    assert "the way you always do" in text and "Start menu" in text
+    do_install(w, forever=forever)
+    assert (w["menu"] / "EqVoice.lnk").is_file()
+    setup_app.uninstall(w["install"], uninstall_root=w["uninst"], run_root=w["run"], data_dir=w["data"], stop=lambda d: 0)
+    assert not addon.exists() and not w["menu"].exists() and not w["install"].exists() and not (w["wow"] / "EqVoice.dll").exists()
+
+
+def test_the_forever_client_alone_is_enough(world, tmp_path):
+    w, forever = world, make_forever(tmp_path / "Forever")
+    w["wow"] = None
+    rep = do_install(w, forever=forever)
+    assert rep.warnings == [] and rep.extension == [] and rep.manifest.wow_dir == "" and not (w["data"] / "config.json").exists()
+    assert "the way you always do" not in setup_app.ready_text(rep.manifest)
+    done = setup_app.uninstall(w["install"], uninstall_root=w["uninst"], run_root=w["run"], data_dir=w["data"], stop=lambda d: 0)
+    assert "program removed" in done
+
+
+def test_which_games_a_run_serves(world, tmp_path, monkeypatch):
+    w, forever = world, make_forever(tmp_path / "Forever")
+    for name, value in (("ROOT", w["install"]), ("REGBASE", w["base"]), ("NO_SHORTCUTS", "1"), ("DATA", w["data"])):
+        monkeypatch.setenv("EQVOICE_SETUP_" + name, str(value))
+    monkeypatch.setattr(setup_app, "bundled", lambda name: {"payload/EqVoice": w["payload"], "addon/EqVoice": ADDON}.get(name))
+    monkeypatch.setattr(setup_app.installer, "extension_source", lambda: w["dlls"])
+    for name in ("registry_wow_dirs", "common_wow_dirs"):
+        monkeypatch.setattr(setup_app.installer, name, lambda: [])
+
+    def served():
+        m = setup_app.Manifest.load(w["install"] / setup_app.MANIFEST)
+        return m.wow_dir, m.forever_dir
+    classic = str(w["wow"])
+    monkeypatch.setattr(setup_app.installer, "find_forever_dir", lambda saved="": forever)
+    assert setup_app.run_setup(["--silent", "--game", classic]) == 0 and served() == (classic, ""), "a named game is the only one"
+    assert setup_app.run_setup(["--silent", "--game", str(forever)]) == 0 and served() == (classic, str(forever)), "and the one it served before"
+    assert setup_app.run_setup(["--silent", "--game", classic]) == 0 and served() == (classic, str(forever))
+    assert setup_app.run_setup(["--silent", "--game", classic, "--game", str(tmp_path / "nowhere")]) == 3
+    (w["data"] / "config.json").unlink()
+    assert setup_app.run_setup(["--silent"]) == 0 and served() == ("", str(forever)), "none named: what is found, and one is enough"
+    monkeypatch.setattr(setup_app.installer, "find_forever_dir", lambda saved="": None)
+    assert setup_app.run_setup(["--silent"]) == 3
+    setup_app.do_setup(ask=lambda: forever)
+    assert served() == ("", str(forever)), "either game can be picked by hand"
+    setup_app.do_setup(ask=lambda: w["wow"])
+    assert served() == (classic, "")

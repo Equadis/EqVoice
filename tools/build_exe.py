@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "eqvoice-client"
 SIGNALLING = ROOT / "eqvoice-signalling"            # its hub goes inside the exe too: a test setup hosts its own server (launcher.LocalHub)
-ADDON = ROOT / "eqvoice-addon" / "EqVoice"
+ADDONS = [ROOT / "eqvoice-addon" / name for name in ("EqVoice", "EqVoiceForever")]
 ICON = CLIENT / "eqvoice_client" / "ui" / "eqvoice.ico"       # the program's icon (tools/make_app_icon.py makes it from tools/art/EqVc.png)
 EXCLUDES = ["tkinter", "pytest", "numpy", "PIL", "pandas", "scipy", "matplotlib", "IPython", "setuptools", "pip", "wheel", "unittest",
             "pydoc", "doctest", "lib2to3", "distutils"]
@@ -89,7 +89,8 @@ def build(out: Path, hub_url: str = "", join_code: str = "", name: str = "EqVoic
         print("WARNING: %s is missing: the exe will have no icon (python tools/make_app_icon.py makes it)" % ICON)
     if window_data:
         cmd += ["--add-data", "%s%seqvoice_client/ui" % (CLIENT / "eqvoice_client" / "ui", sep)]
-    cmd += ["--add-data", "%s%saddon/EqVoice" % (ADDON, sep)]
+    for addon in ADDONS:
+        cmd += ["--add-data", "%s%saddon/%s" % (addon, sep, addon.name)]
     for var, filename in (("EQVOICE_CLASSICAPI_DLL", "ClassicAPI.dll"), ("EQVOICE_NATIVE_DLL", "EqVoice.dll")):
         value = os.environ.get(var)
         if value:
