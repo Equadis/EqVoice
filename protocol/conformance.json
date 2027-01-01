@@ -73,7 +73,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -112,7 +113,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -168,7 +170,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -376,7 +379,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -409,7 +413,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -459,7 +464,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -525,7 +531,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -554,7 +561,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -583,7 +591,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -612,7 +621,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -641,7 +651,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -670,7 +681,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -699,7 +711,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -973,7 +986,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1002,7 +1016,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1031,7 +1046,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1060,7 +1076,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1089,7 +1106,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1118,7 +1136,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1147,7 +1166,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1176,7 +1196,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1205,7 +1226,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1234,7 +1256,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1263,7 +1286,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1292,7 +1316,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1321,7 +1346,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1350,7 +1376,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1379,7 +1406,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1408,7 +1436,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1509,7 +1538,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1528,7 +1558,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1683,7 +1714,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1712,7 +1744,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1741,7 +1774,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1770,7 +1804,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -1885,7 +1920,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2089,7 +2125,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2122,7 +2159,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2172,7 +2210,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2205,7 +2244,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2394,7 +2434,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2427,7 +2468,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2477,7 +2519,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2506,7 +2549,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2535,7 +2579,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2564,7 +2609,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2752,7 +2798,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2785,7 +2832,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2846,7 +2894,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2875,7 +2924,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -2904,7 +2954,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3001,7 +3052,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3042,7 +3094,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3164,7 +3217,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3197,7 +3251,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3247,7 +3302,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3313,7 +3369,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3403,7 +3460,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3611,7 +3669,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3644,7 +3703,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3694,7 +3754,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3810,7 +3871,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -3843,7 +3905,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4023,7 +4086,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4056,7 +4120,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4230,7 +4295,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4263,7 +4329,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4396,7 +4463,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4429,7 +4497,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4567,7 +4636,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4601,7 +4671,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4787,7 +4858,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4820,7 +4892,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -4870,7 +4943,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -5083,7 +5157,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -5116,7 +5191,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -5408,7 +5484,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -5441,7 +5518,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -5674,6 +5752,1852 @@
    }
   },
   {
+   "name": "areas link neighbours and nobody else",
+   "setup": {
+    "limits": {},
+    "join_code": null,
+    "ice": []
+   },
+   "steps": [
+    {
+     "op": "connect",
+     "conn": "a",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"wDJGr9J9JzYTi2J9YVxa9Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Alice\",\"pub\":\"fopaGShm3jUsv7zDw5omF7VlKcLenEhzHNqzpTMdXAg\",\"sig\":\"ob4Hy5qUB0wk9GQvQMM1dzhd-jCDKXTEM0pMLFzwAjr34AkWEYzrEUix7lOlciGroe4LlqPCq8xW1d5E2uoOCA\"}"
+    },
+    {
+     "op": "connect",
+     "conn": "b",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"tzZ25VVl9jn0Qz3idjyR-Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Bobby\",\"pub\":\"m3YBXt3J-TR-wwgvSZINGIbkkWfQHrPYAHNbwSz7BeA\",\"sig\":\"849wSaxPmRrP24-mP9JTDoYUXhHmYQFyT7r_jsTV0PE7vONhYZb1qgMPv_p5GI-wzMW1fnO1TG9nVx3zaZA8AA\"}"
+    },
+    {
+     "op": "connect",
+     "conn": "c",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"g7cK8wRUBADFB5-uHrRX4Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Carol\",\"pub\":\"3SdpmjWiJbnnGH7lNnkMaz28XzPokAHtzGTpH9Qa7hE\",\"sig\":\"rGBg-ZHGPSf533PzgSQP65ETOMPnvov_awxo0JgW1Hs8m-9j98dQAgPczPeD0vz0eRAJMKErpwEtYX1t3l6JCw\"}"
+    },
+    {
+     "op": "connect",
+     "conn": "d",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"ZEd11CiEMoL2Ibgxer9KAw\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Dave\",\"pub\":\"eeUkI0yKX2HNHr0Ra-2Yt3rnzG6o5SBJOIP_zy0zFpA\",\"sig\":\"YJLori0UBFGxLjqTACaOg5nRb_cNu3iqgYAS-WRVALnV2YmmVTchyRjGSjTIqy-xsaj4UFlfqlzzChr6BW0nCg\"}"
+    },
+    {
+     "op": "connect",
+     "conn": "x",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "x",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"zmjD1zcDqOShAHa-ZFABuQ\",\"realm\":\"Y'Shaarj\",\"character\":\"Xenia\",\"pub\":\"pjPreZAs5oelDVmrRDq69fVeRDbwHk5EOlHhccQB45g\",\"sig\":\"WkN2hTBf4BWj7A0tpPyYrOt8bN3hhA-EvvO4WkRtDonzL4Phh1VNTZZZ1l_RYyEv7IEpV6_u6MDnGSYCy3J4Bw\"}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,10,-5]}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"area\",\"cell\":[0,11,-4]}"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"area\",\"cell\":[0,12,-5]}"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"area\",\"cell\":[1,10,-5]}"
+    },
+    {
+     "op": "send",
+     "conn": "x",
+     "text": "{\"t\":\"area\",\"cell\":[0,10,-5]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"offer\",\"to\":\"tzZ25VVl9jn0Qz3idjyR-Q\",\"ep\":1,\"data\":{}}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"offer\",\"to\":\"g7cK8wRUBADFB5-uHrRX4Q\",\"ep\":1,\"data\":{}}"
+    },
+    {
+     "op": "advance",
+     "seconds": 9,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "x",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "advance",
+     "seconds": 9,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "x",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "advance",
+     "seconds": 9,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "x",
+     "text": "{\"t\":\"ping\"}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"area\",\"cell\":[0,13,-5]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 4,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"area\"}"
+    },
+    {
+     "op": "advance",
+     "seconds": 4,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"area\",\"cell\":[0,13,-5]}"
+    },
+    {
+     "op": "disconnect",
+     "conn": "c",
+     "reserve": true
+    }
+   ],
+   "transcript": [
+    [
+     [
+      "a",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "UeB7Aeb5uvyotRr5bUcMQw",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "registered",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "token": "DnYO9YSleQKzMdFQ-fusg73o",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [],
+       "more": 0
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "_UgcVbSTG2Yee8bl6_590w",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "registered",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "token": "nl0UScF78GoUl2qfk7o3uYmy",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ]
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "Tbiz8IVo7ymqqn6ziExzXg",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "registered",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "token": "svM_WTeUmKE-Z3QIAc6YXxNe",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ],
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ]
+       ]
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ]
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "KLol0h7_x3_MfxsmqlixEQ",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "registered",
+       "sid": "ZEd11CiEMoL2Ibgxer9KAw",
+       "token": "6JiUDsWg6AzVvjy094J7q1cw",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ],
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ],
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ]
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ]
+      }
+     ],
+     [
+      "c",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "x",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "MF_oEPaTQqWHCyN6rn3JNQ",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "x",
+      {
+       "t": "registered",
+       "sid": "zmjD1zcDqOShAHa-ZFABuQ",
+       "token": "UJiG3bR3i49SDQ58EJ9xt4Wv",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [],
+       "more": 0
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "b",
+      {
+       "t": "peer_available",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "character": "Alice"
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "peer_available",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "peer_available",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "peer_available",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ]
+    ],
+    [],
+    [],
+    [
+     [
+      "b",
+      {
+       "t": "offer",
+       "from": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "ep": 1,
+       "data": {}
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "not_linked",
+       "msg": "peer unavailable"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "x",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "x",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [
+     [
+      "x",
+      {
+       "t": "pong",
+       "now": 1700000000.0
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "b",
+      {
+       "t": "peer_out_of_range",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "character": "Alice"
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "peer_out_of_range",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "c",
+      {
+       "t": "peer_out_of_range",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "peer_out_of_range",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "peer_available",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "peer_available",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "peer_out_of_range",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "remove": [
+        "g7cK8wRUBADFB5-uHrRX4Q"
+       ]
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "roster_update",
+       "remove": [
+        "g7cK8wRUBADFB5-uHrRX4Q"
+       ]
+      }
+     ],
+     [
+      "d",
+      {
+       "t": "roster_update",
+       "remove": [
+        "g7cK8wRUBADFB5-uHrRX4Q"
+       ]
+      }
+     ]
+    ]
+   ],
+   "stats": {
+    "connections": 4,
+    "sessions": 4,
+    "realms": 2,
+    "largest_realm": 3,
+    "links": 0,
+    "reserved": 1,
+    "totals": {
+     "connections": 5,
+     "registered": 5,
+     "rejected": 0,
+     "signals": 1,
+     "rate_limited": 0,
+     "errors": 1,
+     "links_up": 3,
+     "proximity": 0,
+     "roster_msgs": 9,
+     "takeovers": 0
+    }
+   }
+  },
+  {
+   "name": "malformed areas",
+   "setup": {
+    "limits": {},
+    "join_code": null,
+    "ice": []
+   },
+   "steps": [
+    {
+     "op": "connect",
+     "conn": "a",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,1,1]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"wDJGr9J9JzYTi2J9YVxa9Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Alice\",\"pub\":\"fopaGShm3jUsv7zDw5omF7VlKcLenEhzHNqzpTMdXAg\",\"sig\":\"ob4Hy5qUB0wk9GQvQMM1dzhd-jCDKXTEM0pMLFzwAjr34AkWEYzrEUix7lOlciGroe4LlqPCq8xW1d5E2uoOCA\"}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,1]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,1,1,1]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[-1,0,0]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[65536,0,0]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,1001,0]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,0,-1001]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,0.5,0]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,true,0]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[\"0\",0,0]}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":\"x\"}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":{}}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":5}"
+    },
+    {
+     "op": "advance",
+     "seconds": 0.3,
+     "step": 1.0
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,0,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,1,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,2,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,3,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,4,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,5,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,6,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,7,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,8,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,9,0]}"
+    }
+   ],
+   "transcript": [
+    [
+     [
+      "a",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "UeB7Aeb5uvyotRr5bUcMQw",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 100
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "not_registered",
+       "msg": "register first"
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "registered",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "token": "DnYO9YSleQKzMdFQ-fusg73o",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [],
+       "more": 0
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "bad_msg",
+       "msg": "cell is [map, x, y]"
+      }
+     ]
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "rate_limited",
+       "msg": "area updates are limited"
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "error",
+       "code": "rate_limited",
+       "msg": "area updates are limited"
+      }
+     ]
+    ]
+   ],
+   "stats": {
+    "connections": 1,
+    "sessions": 1,
+    "realms": 1,
+    "largest_realm": 1,
+    "links": 0,
+    "reserved": 0,
+    "totals": {
+     "connections": 1,
+     "registered": 1,
+     "rejected": 0,
+     "signals": 0,
+     "rate_limited": 0,
+     "errors": 15,
+     "links_up": 0,
+     "proximity": 0,
+     "roster_msgs": 0,
+     "takeovers": 0
+    }
+   }
+  },
+  {
+   "name": "a crowded square",
+   "setup": {
+    "limits": {
+     "area_links": 2
+    },
+    "join_code": null,
+    "ice": []
+   },
+   "steps": [
+    {
+     "op": "connect",
+     "conn": "a",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"wDJGr9J9JzYTi2J9YVxa9Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Alice\",\"pub\":\"fopaGShm3jUsv7zDw5omF7VlKcLenEhzHNqzpTMdXAg\",\"sig\":\"ob4Hy5qUB0wk9GQvQMM1dzhd-jCDKXTEM0pMLFzwAjr34AkWEYzrEUix7lOlciGroe4LlqPCq8xW1d5E2uoOCA\"}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"area\",\"cell\":[0,0,0]}"
+    },
+    {
+     "op": "connect",
+     "conn": "b",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"tzZ25VVl9jn0Qz3idjyR-Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Bobby\",\"pub\":\"m3YBXt3J-TR-wwgvSZINGIbkkWfQHrPYAHNbwSz7BeA\",\"sig\":\"849wSaxPmRrP24-mP9JTDoYUXhHmYQFyT7r_jsTV0PE7vONhYZb1qgMPv_p5GI-wzMW1fnO1TG9nVx3zaZA8AA\"}"
+    },
+    {
+     "op": "send",
+     "conn": "b",
+     "text": "{\"t\":\"area\",\"cell\":[0,1,0]}"
+    },
+    {
+     "op": "connect",
+     "conn": "c",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"g7cK8wRUBADFB5-uHrRX4Q\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Carol\",\"pub\":\"3SdpmjWiJbnnGH7lNnkMaz28XzPokAHtzGTpH9Qa7hE\",\"sig\":\"rGBg-ZHGPSf533PzgSQP65ETOMPnvov_awxo0JgW1Hs8m-9j98dQAgPczPeD0vz0eRAJMKErpwEtYX1t3l6JCw\"}"
+    },
+    {
+     "op": "send",
+     "conn": "c",
+     "text": "{\"t\":\"area\",\"cell\":[0,0,0]}"
+    },
+    {
+     "op": "connect",
+     "conn": "d",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"ZEd11CiEMoL2Ibgxer9KAw\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Dave\",\"pub\":\"eeUkI0yKX2HNHr0Ra-2Yt3rnzG6o5SBJOIP_zy0zFpA\",\"sig\":\"YJLori0UBFGxLjqTACaOg5nRb_cNu3iqgYAS-WRVALnV2YmmVTchyRjGSjTIqy-xsaj4UFlfqlzzChr6BW0nCg\"}"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"area\",\"cell\":[0,0,0]}"
+    },
+    {
+     "op": "connect",
+     "conn": "e",
+     "ip": "10.0.0.1"
+    },
+    {
+     "op": "send",
+     "conn": "e",
+     "text": "{\"t\":\"register\",\"v\":2,\"sid\":\"tyZ3Rth3yR2ctd-A_oE7AQ\",\"realm\":\"Forever.Y'Shaarj\",\"character\":\"Edgar\",\"pub\":\"ZXjXbcP1p-t2EWIHJ6zoWLnNsucTH1aTrgH9CoWBRaI\",\"sig\":\"pOsqaNw9uM3SinIeZMyMQWlcuZRSsTnadole2l0rre3jygzy9E0ucWl0LqxQRHuVfn5UIx8AVEriFtGzBmBODw\"}"
+    },
+    {
+     "op": "send",
+     "conn": "e",
+     "text": "{\"t\":\"area\",\"cell\":[0,0,0]}"
+    },
+    {
+     "op": "send",
+     "conn": "a",
+     "text": "{\"t\":\"proximity\",\"peers\":[[\"Dave\",0,1]]}"
+    },
+    {
+     "op": "send",
+     "conn": "d",
+     "text": "{\"t\":\"proximity\",\"peers\":[[\"Alice\",0,1]]}"
+    },
+    {
+     "op": "disconnect",
+     "conn": "b",
+     "reserve": true
+    },
+    {
+     "op": "advance",
+     "seconds": 1,
+     "step": 1.0
+    }
+   ],
+   "transcript": [
+    [
+     [
+      "a",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "UeB7Aeb5uvyotRr5bUcMQw",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 2
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "registered",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "token": "DnYO9YSleQKzMdFQ-fusg73o",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [],
+       "more": 0
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "b",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "_UgcVbSTG2Yee8bl6_590w",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 2
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "registered",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "token": "nl0UScF78GoUl2qfk7o3uYmy",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ]
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "b",
+      {
+       "t": "peer_available",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "character": "Alice"
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "peer_available",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "Tbiz8IVo7ymqqn6ziExzXg",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 2
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "registered",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "token": "svM_WTeUmKE-Z3QIAc6YXxNe",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ],
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ]
+       ]
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ]
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "peer_available",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "character": "Alice"
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "peer_available",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ],
+     [
+      "c",
+      {
+       "t": "peer_available",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "peer_available",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "KLol0h7_x3_MfxsmqlixEQ",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 2
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "d",
+      {
+       "t": "registered",
+       "sid": "ZEd11CiEMoL2Ibgxer9KAw",
+       "token": "6JiUDsWg6AzVvjy094J7q1cw",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ],
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ],
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ]
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ]
+      }
+     ],
+     [
+      "c",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ]
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "e",
+      {
+       "t": "hello",
+       "v": 2,
+       "nonce": "MF_oEPaTQqWHCyN6rn3JNQ",
+       "now": 1700000000.0,
+       "join_code": false,
+       "ice": [],
+       "limits": {
+        "idle": 30.0,
+        "report_ttl": 6.0,
+        "link_radius": 90.0,
+        "max_report": 100,
+        "area_links": 2
+       }
+      }
+     ]
+    ],
+    [
+     [
+      "e",
+      {
+       "t": "registered",
+       "sid": "tyZ3Rth3yR2ctd-A_oE7AQ",
+       "token": "UJiG3bR3i49SDQ58EJ9xt4Wv",
+       "lease": 30.0,
+       "now": 1700000000.0,
+       "roster": [
+        [
+         "Alice",
+         "wDJGr9J9JzYTi2J9YVxa9Q"
+        ],
+        [
+         "Bobby",
+         "tzZ25VVl9jn0Qz3idjyR-Q"
+        ],
+        [
+         "Carol",
+         "g7cK8wRUBADFB5-uHrRX4Q"
+        ],
+        [
+         "Dave",
+         "ZEd11CiEMoL2Ibgxer9KAw"
+        ]
+       ],
+       "more": 0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Edgar",
+         "tyZ3Rth3yR2ctd-A_oE7AQ"
+        ]
+       ]
+      }
+     ],
+     [
+      "b",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Edgar",
+         "tyZ3Rth3yR2ctd-A_oE7AQ"
+        ]
+       ]
+      }
+     ],
+     [
+      "c",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Edgar",
+         "tyZ3Rth3yR2ctd-A_oE7AQ"
+        ]
+       ]
+      }
+     ],
+     [
+      "d",
+      {
+       "t": "roster_update",
+       "add": [
+        [
+         "Edgar",
+         "tyZ3Rth3yR2ctd-A_oE7AQ"
+        ]
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "e",
+      {
+       "t": "peer_available",
+       "sid": "ZEd11CiEMoL2Ibgxer9KAw",
+       "character": "Dave"
+      }
+     ],
+     [
+      "d",
+      {
+       "t": "peer_available",
+       "sid": "tyZ3Rth3yR2ctd-A_oE7AQ",
+       "character": "Edgar"
+      }
+     ]
+    ],
+    [],
+    [
+     [
+      "d",
+      {
+       "t": "peer_available",
+       "sid": "wDJGr9J9JzYTi2J9YVxa9Q",
+       "character": "Alice",
+       "distance": 0.0
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "peer_available",
+       "sid": "ZEd11CiEMoL2Ibgxer9KAw",
+       "character": "Dave",
+       "distance": 0.0
+      }
+     ]
+    ],
+    [
+     [
+      "a",
+      {
+       "t": "peer_out_of_range",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ],
+     [
+      "c",
+      {
+       "t": "peer_out_of_range",
+       "sid": "tzZ25VVl9jn0Qz3idjyR-Q",
+       "character": "Bobby"
+      }
+     ],
+     [
+      "a",
+      {
+       "t": "roster_update",
+       "remove": [
+        "tzZ25VVl9jn0Qz3idjyR-Q"
+       ]
+      }
+     ],
+     [
+      "c",
+      {
+       "t": "roster_update",
+       "remove": [
+        "tzZ25VVl9jn0Qz3idjyR-Q"
+       ]
+      }
+     ],
+     [
+      "d",
+      {
+       "t": "roster_update",
+       "remove": [
+        "tzZ25VVl9jn0Qz3idjyR-Q"
+       ]
+      }
+     ],
+     [
+      "e",
+      {
+       "t": "roster_update",
+       "remove": [
+        "tzZ25VVl9jn0Qz3idjyR-Q"
+       ]
+      }
+     ]
+    ],
+    [
+     [
+      "c",
+      {
+       "t": "peer_available",
+       "sid": "tyZ3Rth3yR2ctd-A_oE7AQ",
+       "character": "Edgar"
+      }
+     ],
+     [
+      "e",
+      {
+       "t": "peer_available",
+       "sid": "g7cK8wRUBADFB5-uHrRX4Q",
+       "character": "Carol"
+      }
+     ]
+    ]
+   ],
+   "stats": {
+    "connections": 4,
+    "sessions": 4,
+    "realms": 1,
+    "largest_realm": 4,
+    "links": 4,
+    "reserved": 1,
+    "totals": {
+     "connections": 5,
+     "registered": 5,
+     "rejected": 0,
+     "signals": 0,
+     "rate_limited": 0,
+     "errors": 0,
+     "links_up": 6,
+     "proximity": 2,
+     "roster_msgs": 14,
+     "takeovers": 0
+    }
+   }
+  },
+  {
    "name": "signalling relay rules",
    "setup": {
     "limits": {},
@@ -5792,7 +7716,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -5825,7 +7750,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -6161,7 +8087,8 @@
         "idle": 1000,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -6194,7 +8121,8 @@
         "idle": 1000,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -6524,7 +8452,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -6557,7 +8486,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -6909,7 +8839,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -6942,7 +8873,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7253,7 +9185,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7286,7 +9219,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7444,7 +9378,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7463,7 +9398,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7496,7 +9432,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7713,7 +9650,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7732,7 +9670,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7757,7 +9696,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7832,7 +9772,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -7903,7 +9844,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -8059,7 +10001,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -8078,7 +10021,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -8097,7 +10041,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]
@@ -8234,7 +10179,8 @@
         "idle": 30.0,
         "report_ttl": 6.0,
         "link_radius": 90.0,
-        "max_report": 100
+        "max_report": 100,
+        "area_links": 100
        }
       }
      ]

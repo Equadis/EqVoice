@@ -125,6 +125,21 @@ try {
   alice.dobj = dobj; bob.dobj = dobj;
   const st = JSON.parse(await (await dobj.fetch(new Request("https://hub.example/stats"))).text());
   check("after waking, both sessions are back", st.sessions === 2 && st.connections === 2 && st.realms === 1, JSON.stringify(st));
+  {
+    const ctx2 = new MockCtx();
+    let obj = new HubDO(ctx2, env);
+    const realm = "Forever.Testrealm";
+    const fay = await new Client(obj, ctx2, "198.51.100.8").connect(), gil = await new Client(obj, ctx2, "198.51.100.9").connect();
+    await fay.register("Fay", realm); await gil.register("Gil", realm);
+    await fay.send({ t: "area", cell: [0, 4, 4] });
+    await gil.send({ t: "area", cell: [0, 9, 9] });
+    await gil.send({ t: "area", cell: [0, 5, 4] });
+    check("areas link", fay.take("peer_available").length === 1 && gil.take("peer_available").length === 1);
+    obj = new HubDO(ctx2, env);
+    fay.dobj = obj; gil.dobj = obj;
+    await fay.send({ t: "offer", to: gil.sid, ep: 1, data: {} });
+    check("an area, said once, outlives hibernation in its latest form, and its links with it", gil.take("offer").length === 1, JSON.stringify(fay.ws.sent));
+  }
   const carol = await new Client(dobj, ctx, "198.51.100.3").connect();
   const regC = await carol.register("Carol");
   check("a newcomer's roster is complete after the wake", regC.roster.length === 2 && regC.roster.some((e) => e[0] === "Alice" && e[1] === alice.sid) &&

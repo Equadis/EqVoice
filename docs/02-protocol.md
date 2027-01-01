@@ -76,6 +76,12 @@ packed most significant bit first from the 9th cell. Cells 1-8 are an anchor: th
 The reader finds the anchor, measures the cell size, samples centres, and tolerates fractional UI scale, gamma
 and brightness drift of about ±40 per channel.
 
+### Frame `BF3` (the Forever addon → client, optical only)
+
+The envelope (version 3), the cells and the checksum of BF2; the payload is documented in `eqvoice-addon/EqVoiceForever/Frame.lua` and pinned by
+`protocol/forever_vectors.json`: map, yards north and west in tenths, facing, character, realm, and the names of those who share your
+battleground or group instance, a part at a time when they do not fit. The strip is 128 × 40 pixels, 24 pixels from the top left corner.
+
 **Liveness.** The addon publishes whenever something changed and at least once a second; the counter moves every
 time. The client treats an unchanged `(login id, counter)` as no news: *live* for 4 s, *stale* up to 8 s (last
 readings held), then *lost* (nobody audible).
@@ -89,10 +95,10 @@ are refused. Any client message may carry `id` (integer or string); errors it ca
 
 | `t` | Fields | When |
 |---|---|---|
-| `hello` | `v: 2`, `nonce` (16 bytes, base64url), `now`, `join_code` (bool), `ice` (RTCIceServer list), `limits {idle, report_ttl, link_radius, max_report}` | on connect |
+| `hello` | `v: 2`, `nonce` (16 bytes, base64url), `now`, `join_code` (bool), `ice` (RTCIceServer list), `limits {idle, report_ttl, link_radius, max_report, area_links}` (a hub without `area_links` does not know `area`) | on connect |
 | `registered` | `sid`, `token`, `lease`, `now`, `roster: [[name, sid]]` (≤300), `more` (entries still to come as `roster_update`), `id?` | registration accepted |
 | `roster_update` | `add: [[name, sid]]` or `remove: [sid]` | someone of the same realm came or went (and the rest of a large roster) |
-| `peer_available` | `sid`, `character`, `distance` | mutual proximity confirmed (0.1 yd) |
+| `peer_available` | `sid`, `character`, `distance?` | mutual proximity confirmed (0.1 yd), or the two share an area (no distance then) |
 | `peer_out_of_range` | `sid`, `character` | it ended (after the grace), or the peer disconnected |
 | `offer` `answer` `ice` `bye` | `from`, `ep`, `data` | relayed from a linked peer; `from` is stamped by the hub |
 | `pong` | `now`, `ts?` | reply to `ping` |
@@ -104,6 +110,7 @@ are refused. Any client message may carry `id` (integer or string); errors it ca
 |---|---|---|
 | `register` | `v: 2`, `sid`, `realm`, `character`, `pub`, `sig`, `code?`, `token?` | `sid` is 22 base64url characters (16 random bytes); `realm` 1-32 chars of `A-Za-z0-9 '.-`; `character` 2-12 Unicode letters; `pub` an Ed25519 public key (32 bytes); `sig` signs `"OV2-REG\0" nonce "\0" sid "\0" realm "\0" character` (UTF-8); `token` is the one the hub issued, to resume after a drop; one registration per connection |
 | `proximity` | `peers: [[name, yards, ts], …]` | the complete current set (≤100; the 1.1.0 hub took 64); an empty list withdraws everything; yards 0-500, where 0 is also what a client says of someone in its battleground or group instance; the sender's own name is ignored; replaces the previous set |
+| `area` | `cell?: [map, x, y]` | Forever only, sent when it changes: the 110-yard square of the map the player stands in; without `cell`, in none (a dungeon, a battleground). Map 0-65535, x and y within ±1000 |
 | `offer` `answer` `ice` `bye` | `to` (sid), `ep` (int 0 to 2^31-1), `data` (≤8 KB JSON) | delivered only while linked |
 | `ping` | `ts?` | every 10 s |
 | `unregister` | | leaves now; frees the name immediately (a plain disconnect reserves it for 30 s) |
@@ -113,6 +120,9 @@ are refused. Any client message may carry `id` (integer or string); errors it ca
 * **Mutual proximity.** Link A–B ⇔ A reports B and B reports A, both reports at most 6 s old, `|dA − dB| ≤ 12` (or one of them is 0),
   `min(dA, dB) ≤ 90`. Evaluated whenever a report arrives, a session registers, and on `tick()`. It survives 3 s
   without holding. The shared distance is `round1((dA + dB) / 2)` where `round1(x) = floor(x · 10 + 0.5) / 10`.
+* **Areas.** Link A–B also while both have an area on the same map whose x and y differ by at most 1. An area does not age: it
+  is replaced, withdrawn, or forgotten with the session. By area alone a session gets at most 100 links (`area_links`), its own square
+  first; one that had them all and lost one is given another at the next `tick()`. `area` shares the `proximity` rate limit.
 * **Relay.** `offer/answer/ice/bye` to anyone not linked answer `not_linked` (same text for offline and
   not-near); at most 120 per minute per link.
 * **Registration.** Checks in order: version, per-address rate, field formats, join code, signature, then the

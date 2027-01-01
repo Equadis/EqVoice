@@ -11,7 +11,6 @@ Set EQVOICE_TMP to put pytest's temporary folders somewhere other than the syste
 from __future__ import annotations
 
 import argparse
-import filecmp
 import os
 import shutil
 import subprocess
@@ -65,7 +64,7 @@ def main() -> int:
         for kind in ("bridge", "forever"):
             fresh = Path(tempfile.mkdtemp()) / "vectors.json"
             subprocess.run([luajit, "tools/gen_%s_vectors.lua" % kind, str(fresh)], cwd=str(ROOT), capture_output=True)
-            same = fresh.exists() and filecmp.cmp(fresh, ROOT / "protocol" / ("%s_vectors.json" % kind), shallow=False)
+            same = fresh.exists() and fresh.read_text("utf-8") == (ROOT / "protocol" / ("%s_vectors.json" % kind)).read_text("utf-8")
             print("%-28s %s" % (kind + " vectors up to date", "PASS" if same else "FAIL (run: luajit tools/gen_%s_vectors.lua)" % kind))
             results.append((kind + " vectors", same))
     else:

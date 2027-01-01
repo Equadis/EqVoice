@@ -8,7 +8,7 @@ What the hub holds, per realm, only while a session is connected:
 
     character name  <->  ephemeral session id  (plus a public key and a server-issued token)
 
-What it never holds: accounts, e-mail, IP addresses in any message or roster, positions, history.
+What it never holds: accounts, e-mail, IP addresses in any message or roster, exact positions, history.
 
 Roster. Every session receives the list of the other online sessions *of its own realm*: ``[name, sid]``
 pairs. That list is what lets a game client look nearby players up by name. It exists only as long as the
@@ -22,6 +22,12 @@ hub links two sessions only when
     * the two distances agree within ``distance_tolerance`` (they measure the same two objects), or one of them is
       exactly 0: "in my battleground or group instance", which an older client answers with the yards it measured;
     * the closer of the two is within ``link_radius``.
+
+Areas. In the "WoW: Forever" client a game cannot see who is nearby, so its players say which square of the map they stand in, about a hundred
+yards wide, when it changes: ``area: [map, x, y]``. The hub also links two sessions whose squares are the same or touch, up to ``area_links``
+per session; where exactly they are they tell each other, over the connection that follows. An area is forgotten with the session. Their groups
+and battlegrounds use ``proximity`` like everyone else's. (The realm is part of the key everywhere, and Forever players register under a
+realm name of their own, so the two games' players never meet.)
 
 It tells both sides with ``peer_available`` and, after a short grace (``leave_grace``), ``peer_out_of_range``.
 Signalling (offer / answer / ice / bye) is relayed only between linked sessions.
@@ -53,11 +59,17 @@ REALM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 '.\-]{0,31}$")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 REG_CONTEXT = b"OV2-REG\x00"
 SIGNAL_KINDS = ("offer", "answer", "ice", "bye")
+AROUND = [(0, 0), (-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]           # a square and those that touch it
 
 
 def valid_name(name) -> bool:
     """A character name: 2-12 Unicode letters, nothing else (no digits, spaces, punctuation)."""
     return isinstance(name, str) and 2 <= len(name) <= 12 and name.isalpha()
+
+
+def valid_cell(cell) -> bool:
+    return (isinstance(cell, list) and len(cell) == 3 and all(isinstance(v, int) and not isinstance(v, bool) for v in cell)
+            and 0 <= cell[0] <= 65535 and abs(cell[1]) <= 1000 and abs(cell[2]) <= 1000)
 
 
 def round1(x: float) -> float:
@@ -111,6 +123,7 @@ class Limits:
     leave_grace: float = 3.0             # a link survives this long without agreeing reports
     distance_tolerance: float = 12.0     # yards; both ends sample the same pair at different instants, movement adds skew
     link_radius: float = 90.0            # yards; beyond this two sessions are never linked (a raised voice carries 85, plus the leave margin)
+    area_links: int = 100                # by area alone, a session is linked to no more than this many others
     realm_cap: int = 5000
     roster_chunk: int = 300
 
@@ -145,6 +158,7 @@ class Session:
     token: str = ""
     reports: dict = field(default_factory=dict)       # target ckey -> (distance, server time)
     links: set = field(default_factory=set)           # sids
+    area: Optional[tuple] = None                      # (map, x, y) of the square they stand in
     strikes: deque = field(default_factory=deque)
     link_budget: dict = field(default_factory=dict)
     closed: bool = False
@@ -156,7 +170,6 @@ class Link:
     a: str
     b: str
     last_ok: float
-    dist: float
 
 
 @dataclass
@@ -183,6 +196,8 @@ class Hub:
         self.reserved: dict = {}                  # (rkey, ckey) -> Reservation
         self.links: dict = {}                     # frozenset({sidA, sidB}) -> Link
         self.reported_by: dict = {}               # (rkey, target ckey) -> {sid of reporters: None}, in insertion order
+        self.areas: dict = {}                     # (rkey, map, x, y) -> {sid: None}, in insertion order
+        self.room_again: dict = {}                # {sid: None}: had all the links an area may give, and lost one
         self.ip_conns: dict = {}
         self.ip_regs: dict = {}
         self.counters = {"connections": 0, "registered": 0, "rejected": 0, "signals": 0, "rate_limited": 0,
@@ -238,7 +253,7 @@ class Hub:
             "t": "hello", "v": PROTOCOL_VERSION, "nonce": b64u(s.nonce), "now": self.wall(),
             "join_code": bool(self.join_code), "ice": self.ice_servers,
             "limits": {"idle": L.idle_timeout, "report_ttl": L.report_ttl, "link_radius": L.link_radius,
-                       "max_report": L.max_report_entries},
+                       "max_report": L.max_report_entries, "area_links": L.area_links},
         })
         return True
 
@@ -256,6 +271,7 @@ class Hub:
         if s.sid is None:
             return
         self._t("left", character=s.character, realm=s.realm, clean=not reserve)
+        self._set_area(s, None)
         # links first, while the roster still lists this session
         for pk in [k for k in self.links if s.sid in k]:
             self._drop_link(pk, notify_both=True, why="a side disconnected")
@@ -299,6 +315,11 @@ class Hub:
                 self._drop_link(pk, notify_both=True, why="a side is gone")
             else:
                 self._evaluate(a, b, now)
+        waiting, self.room_again = self.room_again, {}
+        for sid in waiting:
+            s = self.by_sid.get(sid)
+            if s is not None:
+                self._seek(s, now)
 
     # ------------------------------------------------------------- dispatch
 
@@ -345,6 +366,8 @@ class Hub:
             self._error(s, "not_registered", "register first", ref)
         elif kind == "proximity":
             self._proximity(s, msg, ref)
+        elif kind == "area":
+            self._area(s, msg, ref)
         elif kind in SIGNAL_KINDS:
             self._signal(s, kind, msg, ref)
         elif kind == "unregister":
@@ -488,31 +511,74 @@ class Hub:
             if other is not None and other is not s:
                 self._evaluate(s, other, now)
 
+    # ----------------------------------------------------------------- area
+
+    def _area(self, s: Session, msg: dict, ref) -> None:
+        now = self.clock()
+        if not s.prox_bucket.take(now):
+            self._error(s, "rate_limited", "area updates are limited", ref)
+            return
+        cell = msg.get("cell")
+        if cell is not None and not valid_cell(cell):
+            self._error(s, "bad_msg", "cell is [map, x, y]", ref)
+            return
+        self._t("area", frm=s.character, cell=cell)
+        self._set_area(s, tuple(cell) if cell is not None else None)
+        self._seek(s, now)
+
+    def _set_area(self, s: Session, area: Optional[tuple]) -> None:
+        if s.area is not None:
+            here = self.areas[(s.rkey, *s.area)]
+            del here[s.sid]
+            if not here:
+                del self.areas[(s.rkey, *s.area)]
+        s.area = area
+        if area is not None:
+            self.areas.setdefault((s.rkey, *area), {})[s.sid] = None
+
+    def _seek(self, s: Session, now: float) -> None:
+        """Link a session to the others in its square and those around it, its own square first."""
+        if s.area is None:
+            return
+        m, x, y = s.area
+        for dx, dy in AROUND:
+            for sid in self.areas.get((s.rkey, m, x + dx, y + dy), {}):
+                if len(s.links) >= self.limits.area_links:
+                    return
+                if sid != s.sid and sid not in s.links:
+                    self._evaluate(s, self.by_sid[sid], now)
+
     def _evaluate(self, a: Session, b: Session, now: float) -> None:
-        """Decide whether a and b are mutually near, and raise or lower their link."""
+        """Decide whether a and b are mutually near, or in the same area, and raise or lower their link."""
         L = self.limits
         ra, rb = a.reports.get(b.ckey), b.reports.get(a.ckey)
         ok = (ra is not None and rb is not None and now - ra[1] <= L.report_ttl and now - rb[1] <= L.report_ttl
               and (abs(ra[0] - rb[0]) <= L.distance_tolerance or min(ra[0], rb[0]) == 0) and min(ra[0], rb[0]) <= L.link_radius)
+        around = (a.area is not None and b.area is not None and a.area[0] == b.area[0]
+                  and abs(a.area[1] - b.area[1]) <= 1 and abs(a.area[2] - b.area[2]) <= 1)
         pk = frozenset((a.sid, b.sid))
         link = self.links.get(pk)
-        if ok:
-            dist = (ra[0] + rb[0]) / 2.0
+        if ok or around:
             if link is None:
-                self.links[pk] = Link(a.sid, b.sid, now, dist)
+                if not ok and max(len(a.links), len(b.links)) >= L.area_links:
+                    return
+                self.links[pk] = Link(a.sid, b.sid, now)
                 a.links.add(b.sid)
                 b.links.add(a.sid)
                 self.counters["links_up"] += 1
-                self._t("link_up", a=a.character, b=b.character, distance=round1(dist), reported="%.1f/%.1f" % (ra[0], rb[0]))
-                self._send(a, {"t": "peer_available", "sid": b.sid, "character": b.character, "distance": round1(dist)})
-                self._send(b, {"t": "peer_available", "sid": a.sid, "character": a.character, "distance": round1(dist)})
+                how = {"distance": round1((ra[0] + rb[0]) / 2.0)} if ok else {}             # (by area nobody has measured one)
+                self._t("link_up", a=a.character, b=b.character, **how, reported="%.1f/%.1f" % (ra[0], rb[0]) if ok else "area")
+                self._send(a, {"t": "peer_available", "sid": b.sid, "character": b.character, **how})
+                self._send(b, {"t": "peer_available", "sid": a.sid, "character": a.character, **how})
             else:
-                link.last_ok, link.dist = now, dist
+                link.last_ok = now
         elif link is not None and now - link.last_ok >= L.leave_grace:
             self._drop_link(pk, notify_both=True, why=self._why_not(ra, rb, now))
 
     def _why_not(self, ra, rb, now: float) -> str:
         L = self.limits
+        if ra is None and rb is None:
+            return "no longer in the same area"
         if ra is None or rb is None:
             return "only one side reports the other"
         if now - ra[1] > L.report_ttl or now - rb[1] > L.report_ttl:
@@ -527,10 +593,11 @@ class Hub:
             return
         a, b = self.by_sid.get(link.a), self.by_sid.get(link.b)
         self._t("link_down", a=a.character if a else "?", b=b.character if b else "?", why=why)
-        if a is not None:
-            a.links.discard(link.b)
-        if b is not None:
-            b.links.discard(link.a)
+        for s, other in ((a, link.b), (b, link.a)):
+            if s is not None:
+                if len(s.links) >= self.limits.area_links:
+                    self.room_again[s.sid] = None
+                s.links.discard(other)
         if notify_both:
             if a is not None and b is not None:
                 self._send(a, {"t": "peer_out_of_range", "sid": b.sid, "character": b.character})

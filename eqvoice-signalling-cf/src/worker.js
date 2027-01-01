@@ -7,7 +7,7 @@
 //
 // Hibernation. The object uses the WebSocket Hibernation API, so it is evicted from memory between messages
 // and billed only while it actually runs. Eviction wipes in-memory state while the sockets stay connected, so
-// every connection keeps a small attachment (character, realm, session id, public key, token: about 200
+// every connection keeps a small attachment (character, realm, session id, public key, token, area: about 250
 // bytes) from which the constructor rebuilds the roster. What is not rebuilt is rebuilt by the clients
 // themselves within a few seconds: proximity reports (repeated every 4 s) and with them the links. Name
 // reservations after a dropped connection are held in memory only and are forgotten if the object sleeps.
@@ -120,6 +120,7 @@ export class HubDO extends DurableObject {
       try { att = ws.deserializeAttachment(); } catch (e) { att = null; }
       if (att) this._adopt(ws, att);
     }
+    this.hub.tick();                        // the links that follow from the players' areas
     console.log(`hub: object started; restored ${this.conns.size} connection(s), ${this.hub.bySid.size} session(s)`);
   }
 
@@ -139,14 +140,15 @@ export class HubDO extends DurableObject {
     const conn = this._conn(ws, att.ip || "?");
     this.hub.restore(conn, att);
     conn.saved = true;
+    conn.area = this.hub.states.get(conn).area;
     this.conns.set(ws, conn);
     return conn;
   }
 
   _persist(ws, conn) {
     const snap = this.hub.snapshot(conn);
-    if (snap && snap.sid && !conn.saved) {
-      try { ws.serializeAttachment(snap); conn.saved = true; } catch (e) { /* attachment is best effort */ }
+    if (snap && snap.sid && (!conn.saved || conn.area !== snap.area)) {
+      try { ws.serializeAttachment(snap); conn.saved = true; conn.area = snap.area; } catch (e) { /* attachment is best effort */ }
     }
   }
 

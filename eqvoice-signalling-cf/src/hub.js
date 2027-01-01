@@ -10,7 +10,7 @@
 //
 // What the hub holds, per realm, only while a session is connected:
 //     character name <-> ephemeral session id (plus a public key and a server-issued token)
-// What it never holds: accounts, e-mail, IP addresses in any message or roster, positions, history.
+// What it never holds: accounts, e-mail, IP addresses in any message or roster, exact positions, history.
 //
 // Differences from the Python hub, all deliberate:
 //   * handle() returns a Promise, because checking an Ed25519 signature with WebCrypto is asynchronous.
@@ -49,6 +49,7 @@ export const DEFAULT_LIMITS = {
   leave_grace: 3.0,              // a link survives this long without agreeing reports
   distance_tolerance: 12.0,      // yards; both ends sample the same pair at different instants
   link_radius: 90.0,             // yards; beyond this two sessions are never linked (a raised voice carries 85, plus the leave margin)
+  area_links: 100,               // by area alone, a session is linked to no more than this many others
   realm_cap: 5000,
   roster_chunk: 300,
 };
@@ -92,6 +93,14 @@ export function validName(name) {
 
 export function realmKey(realm) {
   return realm.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+}
+
+const AROUND = [[0, 0], [-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];      // a square and those that touch it
+const areaKey = (rkey, m, x, y) => `${rkey}\u0000${m},${x},${y}`;
+
+export function validCell(cell) {
+  return Array.isArray(cell) && cell.length === 3 && cell.every(isInt)
+    && cell[0] >= 0 && cell[0] <= 65535 && Math.abs(cell[1]) <= 1000 && Math.abs(cell[2]) <= 1000;
 }
 
 /** One decimal, halves rounded up: the same formula as hub.round1 in Python. */
@@ -143,6 +152,8 @@ export class Hub {
     this.reserved = new Map();      // rkey \0 ckey -> {pub, sid, token, expires}
     this.links = new Map();         // sorted sid pair -> {a, b, last_ok, dist}
     this.reportedBy = new Map();    // rkey \0 target ckey -> Map(sid -> true), in insertion order
+    this.areas = new Map();         // rkey \0 map,x,y -> Map(sid -> true), in insertion order
+    this.roomAgain = new Map();     // sid -> true: had all the links an area may give, and lost one
     this.ipConns = new Map();
     this.ipRegs = new Map();
     this.counters = { connections: 0, registered: 0, rejected: 0, signals: 0, rate_limited: 0, errors: 0,
@@ -201,7 +212,7 @@ export class Hub {
     this._send(s, {
       t: "hello", v: PROTOCOL_VERSION, nonce: b64u(s.nonce), now: this.wall(),
       join_code: Boolean(this.joinCode), ice: this.iceServers,
-      limits: { idle: L.idle_timeout, report_ttl: L.report_ttl, link_radius: L.link_radius, max_report: L.max_report_entries },
+      limits: { idle: L.idle_timeout, report_ttl: L.report_ttl, link_radius: L.link_radius, max_report: L.max_report_entries, area_links: L.area_links },
     });
     return true;
   }
@@ -215,6 +226,7 @@ export class Hub {
       sid: null, pub: null, realm: "", rkey: "", character: "", ckey: "", token: "",
       reports: new Map(),            // target ckey -> [distance, server time]
       links: new Set(),              // sids
+      area: null,                    // [map, x, y] of the square they stand in
       strikes: [], link_budget: new Map(), closed: false, registered_at: 0,
       busy: null, queue: [],
     };
@@ -231,6 +243,7 @@ export class Hub {
     if (!this.ipConns.get(ip)) this.ipConns.delete(ip);
     if (s.sid === null) return;
     this._t("left", { character: s.character, realm: s.realm, clean: !reserve });
+    this._setArea(s, null);
     // links first, while the roster still lists this session
     for (const [pk, link] of [...this.links]) {
       if (link.a === s.sid || link.b === s.sid) this._dropLink(pk, true, "a side disconnected");
@@ -275,6 +288,12 @@ export class Hub {
       const a = this.bySid.get(link.a), b = this.bySid.get(link.b);
       if (!a || !b) this._dropLink(pk, true, "a side is gone");
       else this._evaluate(a, b, now);
+    }
+    const waiting = this.roomAgain;
+    this.roomAgain = new Map();
+    for (const sid of waiting.keys()) {
+      const s = this.bySid.get(sid);
+      if (s) this._seek(s, now);
     }
   }
 
@@ -357,6 +376,8 @@ export class Hub {
       this._error(s, "not_registered", "register first", ref);
     } else if (kind === "proximity") {
       this._proximity(s, msg, ref);
+    } else if (kind === "area") {
+      this._area(s, msg, ref);
     } else if (SIGNAL_KINDS.includes(kind)) {
       this._signal(s, kind, msg, ref);
     } else if (kind === "unregister") {
@@ -551,7 +572,51 @@ export class Hub {
     }
   }
 
-  /** Decide whether a and b are mutually near, and raise or lower their link. */
+  // ----------------------------------------------------------------- area
+
+  _area(s, msg, ref) {
+    const now = this.clock();
+    if (!s.prox_bucket.take(now)) {
+      this._error(s, "rate_limited", "area updates are limited", ref);
+      return;
+    }
+    const cell = msg.cell ?? null;
+    if (cell !== null && !validCell(cell)) {
+      this._error(s, "bad_msg", "cell is [map, x, y]", ref);
+      return;
+    }
+    this._t("area", { frm: s.character, cell });
+    this._setArea(s, cell);
+    this._seek(s, now);
+  }
+
+  _setArea(s, area) {
+    if (s.area) {
+      const key = areaKey(s.rkey, ...s.area), here = this.areas.get(key);
+      here.delete(s.sid);
+      if (here.size === 0) this.areas.delete(key);
+    }
+    s.area = area;
+    if (area) {
+      const key = areaKey(s.rkey, ...area);
+      if (!this.areas.has(key)) this.areas.set(key, new Map());
+      this.areas.get(key).set(s.sid, true);
+    }
+  }
+
+  /** Link a session to the others in its square and those around it, its own square first. */
+  _seek(s, now) {
+    if (!s.area) return;
+    const [m, x, y] = s.area;
+    for (const [dx, dy] of AROUND) {
+      for (const sid of (this.areas.get(areaKey(s.rkey, m, x + dx, y + dy)) || new Map()).keys()) {
+        if (s.links.size >= this.limits.area_links) return;
+        if (sid !== s.sid && !s.links.has(sid)) this._evaluate(s, this.bySid.get(sid), now);
+      }
+    }
+  }
+
+  /** Decide whether a and b are mutually near, or in the same area, and raise or lower their link. */
   _evaluate(a, b, now) {
     const L = this.limits;
     const ra = a.reports.get(b.ckey), rb = b.reports.get(a.ckey);
@@ -559,19 +624,20 @@ export class Hub {
       && (Math.abs(ra[0] - rb[0]) <= L.distance_tolerance || Math.min(ra[0], rb[0]) === 0) && Math.min(ra[0], rb[0]) <= L.link_radius;
     const pk = pairKey(a.sid, b.sid);
     const link = this.links.get(pk);
-    if (ok) {
-      const dist = (ra[0] + rb[0]) / 2.0;
+    const around = a.area && b.area && a.area[0] === b.area[0] && Math.abs(a.area[1] - b.area[1]) <= 1 && Math.abs(a.area[2] - b.area[2]) <= 1;
+    if (ok || around) {
       if (!link) {
-        this.links.set(pk, { a: a.sid, b: b.sid, last_ok: now, dist });
+        if (!ok && Math.max(a.links.size, b.links.size) >= L.area_links) return;
+        this.links.set(pk, { a: a.sid, b: b.sid, last_ok: now });
         a.links.add(b.sid);
         b.links.add(a.sid);
         this.counters.links_up += 1;
-        this._t("link_up", { a: a.character, b: b.character, distance: round1(dist), reported: `${ra[0].toFixed(1)}/${rb[0].toFixed(1)}` });
-        this._send(a, { t: "peer_available", sid: b.sid, character: b.character, distance: round1(dist) });
-        this._send(b, { t: "peer_available", sid: a.sid, character: a.character, distance: round1(dist) });
+        const how = ok ? { distance: round1((ra[0] + rb[0]) / 2.0) } : {};              // (by area nobody has measured one)
+        this._t("link_up", { a: a.character, b: b.character, ...how, reported: ok ? `${ra[0].toFixed(1)}/${rb[0].toFixed(1)}` : "area" });
+        this._send(a, { t: "peer_available", sid: b.sid, character: b.character, ...how });
+        this._send(b, { t: "peer_available", sid: a.sid, character: a.character, ...how });
       } else {
         link.last_ok = now;
-        link.dist = dist;
       }
     } else if (link && now - link.last_ok >= L.leave_grace) {
       this._dropLink(pk, true, this._whyNot(ra, rb, now));
@@ -580,6 +646,7 @@ export class Hub {
 
   _whyNot(ra, rb, now) {
     const L = this.limits;
+    if (ra === undefined && rb === undefined) return "no longer in the same area";
     if (ra === undefined || rb === undefined) return "only one side reports the other";
     if (now - ra[1] > L.report_ttl || now - rb[1] > L.report_ttl) return "a report went stale";
     if (Math.abs(ra[0] - rb[0]) > L.distance_tolerance && Math.min(ra[0], rb[0]) > 0) return `the two distances disagree (${ra[0].toFixed(1)} vs ${rb[0].toFixed(1)})`;
@@ -592,8 +659,11 @@ export class Hub {
     this.links.delete(pk);
     const a = this.bySid.get(link.a), b = this.bySid.get(link.b);
     this._t("link_down", { a: a ? a.character : "?", b: b ? b.character : "?", why });
-    if (a) a.links.delete(link.b);
-    if (b) b.links.delete(link.a);
+    for (const [s, other] of [[a, link.b], [b, link.a]]) {
+      if (!s) continue;
+      if (s.links.size >= this.limits.area_links) this.roomAgain.set(s.sid, true);
+      s.links.delete(other);
+    }
     if (notifyBoth) {
       if (a && b) {
         this._send(a, { t: "peer_out_of_range", sid: b.sid, character: b.character });
@@ -657,7 +727,8 @@ export class Hub {
   /**
    * Put a session back after the host process was evicted and restarted while the socket stayed connected
    * (Durable Object hibernation). `att` is what snapshot() returned earlier. Reports and links are not
-   * restored: clients repeat their proximity report every few seconds, which rebuilds them.
+   * restored: clients repeat their proximity report every few seconds, which rebuilds them. An area is said
+   * once, so it is part of the record, and the next tick makes its links again.
    */
   restore(conn, att) {
     if (this.states.has(conn)) return this.states.get(conn);
@@ -674,6 +745,10 @@ export class Hub {
       if (!members) { members = new Map(); this.realms.set(s.rkey, members); }
       members.set(s.ckey, s);
       this.bySid.set(s.sid, s);
+      if (att.area) {
+        this._setArea(s, att.area);
+        this.roomAgain.set(s.sid, true);
+      }
     }
     return s;
   }
@@ -683,7 +758,7 @@ export class Hub {
     const s = this.states.get(conn);
     if (!s) return null;
     return { ip: conn.ip, sid: s.sid, pub: s.pub ? b64u(s.pub) : null, realm: s.realm, character: s.character,
-             token: s.token, registered_at: s.registered_at };
+             token: s.token, registered_at: s.registered_at, area: s.area };
   }
 }
 
