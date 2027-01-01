@@ -707,3 +707,33 @@ def test_a_battleground_is_heard_at_full_volume_without_direction_in_a_real_engi
             await until(lambda: stat(a, "Bobby", "spatial", "") == "headphones" and stat(a, "Bobby", "out") > 0.005, 10, "its own chain again")
             assert a.mic.get("pcs") == 1 and a.fx_error == ""
     run(go())
+
+
+@pytest.mark.skipif(__import__("shutil").which("luajit") is None, reason="luajit not found")
+def test_two_forever_players_hear_each_other_by_position_in_real_engines(tmp_path):
+    """The whole path of the other game: the Lua addon's pixels, the hub's squares, positions over the real data channel, real audio."""
+    from forever_scene import ForeverScene
+
+    async def go():
+        async with ForeverScene(tmp_path) as sc:
+            a = await sc.add("Alice", 0, 0, real_browser=True, cfg=REAL)
+            b = await sc.add("Bobby", 0, 100, real_browser=True, cfg=REAL)       # the next square, out of earshot, to Alice's left
+            await until(lambda: a.mic.get("state") == "ok" and b.mic.get("state") == "ok", 40, "fake microphones")
+            await until(lambda: (peer(a, "Bobby") or {}).get("state") == "CONNECTED" and peer(a, "Bobby")["dist"] == 100.0
+                        and (peer(b, "Alice") or {}).get("dist") == 100.0, 40, "connected, and each knows where the other is")
+            await asyncio.sleep(3)
+            assert stat(a, "Bobby", "gain", -1) == 0 and stat(a, "Bobby", "out", 0) < 0.001, "out of earshot"
+            sent = stat(a, "Bobby", "tx", 0)
+            await asyncio.sleep(2)
+            assert stat(a, "Bobby", "tx", 0) - sent < 500, "and the microphone is not sent to him"
+            sc.world["Bobby"].at(0, 20)
+            want = voice_gain(20, a.peers.cfg.curve)
+            await until(lambda: abs(stat(a, "Bobby", "gain", -1) - want) < 0.05 and abs(stat(b, "Alice", "gain", -1) - want) < 0.05, 10, "the volume for 20 yards")
+            await until(lambda: stat(a, "Bobby", "out") > 0.005 and stat(b, "Alice", "out") > 0.005, 20, "both are heard")
+            await until(lambda: round(stat(a, "Bobby", "az", 0) or 0) == -90 and stat(a, "Bobby", "spatial", "") == "headphones", 5, "from the left")
+            sc.world["Alice"].enter("party", "Bobby")
+            sc.world["Bobby"].enter("party", "Alice")
+            await until(lambda: stat(a, "Bobby", "gain", -1) == 1.0 and stat(a, "Bobby", "spatial", "") == "mono", 20, "a dungeon: full volume, no direction")
+            assert peer(a, "Bobby")["stats"]["az"] is None
+            assert a.fx_error == "" and b.fx_error == ""
+    run(go())

@@ -222,6 +222,7 @@ class Media {
       case 'level': this.autoLevel = !!c.value; break;
       case 'cue': this.cue(c.kind).catch((e) => console.warn('cue', e)); break;
       case 'self_state': this.selfMute = !!c.mute; this.selfDeaf = !!c.deaf; this.peers.forEach((p) => this.sendState(p)); break;
+      case 'pos': this.pos = c; this.peers.forEach((p) => this.sendPos(p)); break;
       case 'gate':                                                          // the noise gate's mode and bar changed: the filter takes it live
         this.gateMode = c.mode === 'manual' ? 'manual' : 'auto';
         if (isFinite(Number(c.db))) this.gateDb = Number(c.db);
@@ -522,11 +523,12 @@ class Media {
     // A small data channel beside the audio, the same on both ends (negotiated, id 1), carries what each side is doing: muted, deafened.
     try {
       p.dc = pc.createDataChannel('eqv', { negotiated: true, id: 1 });
-      p.dc.onopen = () => this.sendState(p);
+      p.dc.onopen = () => { this.sendState(p); this.sendPos(p); };
       p.dc.onmessage = (e) => {
         let m = null;
         try { m = JSON.parse(e.data); } catch (_) { return; }
         if (m && m.t === 'state') { p.whisper = !!m.whisper; send({ t: 'peer', sid: c.sid, ep: c.ep, type: 'vstate', mute: !!m.mute, deaf: !!m.deaf }); }
+        if (m && m.t === 'pos') send({ t: 'peer', sid: c.sid, ep: c.ep, type: 'pos', map: m.map, n: m.n, w: m.w });
       };
     } catch (e) { p.dc = null; console.warn('data channel', e); }
     if (this.micTrack) {
@@ -654,6 +656,12 @@ class Media {
     if (p.dc && p.dc.readyState === 'open') {
       try { p.dc.send(JSON.stringify({ t: 'state', mute: this.selfMute, deaf: this.selfDeaf })); } catch (_) { /* a closing channel */ }
     }
+  }
+
+  // Where you stand (the Forever game only, which cannot measure distances): told to the players you are connected to, and to nobody else.
+  sendPos(p) {
+    if (!this.pos || this.pos.skip.includes(p.sid) || !p.dc || p.dc.readyState !== 'open') return;
+    try { p.dc.send(JSON.stringify({ t: 'pos', ...this.pos.at })); } catch (_) { /* a closing channel */ }
   }
 
   setSend(p, on) {

@@ -165,6 +165,8 @@ VOICE_PICTURES = ("voice-speaking.png", "voice-open.png", "voice-known.png", "vo
 
 
 class App:
+    peer_manager = PeerManager
+
     def __init__(self, cfg: Config, source: Optional[BridgeSource] = None, *, headless: bool = False,
                  launch_browser: Optional[bool] = None, fake_media: bool = False, mute_audio: bool = False,
                  clock=time.monotonic, quit_on_window_close: bool = False):
@@ -209,7 +211,7 @@ class App:
         self.readings: dict = {}
         self.together: frozenset = frozenset()          # the names among them that share your battleground or dungeon
         self.signalling = SignallingClient(cfg.signalling_url, cfg.join_code, self._on_sig_event, clock=clock)
-        self.peers = PeerManager(self, PeerConfig.from_section(cfg.proximity), clock, ice_provider=self._ice)
+        self.peers = self.peer_manager(self, PeerConfig.from_section(cfg.proximity), clock, ice_provider=self._ice)
         self.peers.cfg.near_gain = self._boost_gain()
         self.peers.media_ready = False
         self.peers.muted = {str(n).strip().lower() for n in (cfg.audio.get("mute_list") or []) if str(n).strip()}
@@ -947,8 +949,7 @@ class App:
         self._trace_distances(now)
         self.peers.update_readings(self.readings, self.roster, self.together)
         self.peers.tick()
-        rr = float(self.cfg.proximity.report_radius)
-        self.signalling.report_proximity([(n, d) for n, d in self.readings.items() if d <= rr])
+        self._report()
         if now >= self._pipe_due:
             self._pipe_due = now + 5.0
             self._trace_pipeline(view)
@@ -975,6 +976,10 @@ class App:
                 self.cfg.save()
             except OSError as e:
                 log.warning("could not save config: %s", e)
+
+    def _report(self) -> None:
+        rr = float(self.cfg.proximity.report_radius)
+        self.signalling.report_proximity([(n, d) for n, d in self.readings.items() if d <= rr])
 
     def _trace_ack(self, view, now: float) -> None:
         """The first frame whose roster_ack equals the sequence we wrote proves the inbound file reached the addon."""
@@ -1187,7 +1192,7 @@ class App:
             worst = "bad" if any(l == "bad" for l, _ in problems) else "warn"
             head = next(t for l, t in problems if l == worst)
             return {"level": worst, "text": head, "more": [t for _, t in problems if t != head]}
-        near, con = self.peers.nearby_count(), self.peers.counts()["CONNECTED"]
+        near, con = self.peers.nearby_count(), self.peers.heard_count()
         who = "%s on %s" % (self.ident.character, self.ident.realm)
         text = "Ready: %s. " % who + ("Nobody in range." if not near else "%d player%s in range, %d connected." % (near, "" if near == 1 else "s", con))
         if self.tx_enabled:

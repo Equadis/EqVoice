@@ -451,6 +451,9 @@ class PeerManager:
         back = self.cfg.retry_backoff_s[min(p.attempts - 1, len(self.cfg.retry_backoff_s) - 1)]
         self._to_disconnected(p, why, back)
 
+    def _in_reach(self, p: Peer) -> bool:
+        return p.dist is not None and p.dist <= self.cfg.reach + self.cfg.leave_hysteresis
+
     def _wants_link(self, p: Peer) -> bool:
         return p.sid in self.linked
 
@@ -613,7 +616,7 @@ class PeerManager:
             return refuse("only the lower session id offers")
         if p is None or not self._wants_link(p):
             return refuse("not linked")
-        if p.dist is None or p.dist > c.reach + c.leave_hysteresis:
+        if not self._in_reach(p):
             return refuse("the game does not see them in range")
         if p.state in ACTIVE:
             if ep <= p.ep:
@@ -875,7 +878,7 @@ class PeerManager:
             for sid in list(self.linked):
                 self.on_link(sid, False)
         # nearest first: when there are more candidates than call slots (a crowd, now that a shout carries 85 yd), the ones next to you get the slots
-        for key, p in sorted(self.peers.items(), key=lambda kv: kv[1].dist if kv[1].dist is not None else 1e9):
+        for key, p in sorted(self.peers.items(), key=lambda kv: self._turn(kv[1])):
             st = p.state
             if st == PS.SEEN:
                 if p.dist is None:
@@ -929,6 +932,9 @@ class PeerManager:
         if (abs(g - p.gain) >= step or edge or moved) and due:
             self._send_gain(p, g, int(1000 / self.cfg.gain_hz) + 50)
 
+    def _turn(self, p: Peer):
+        return p.dist if p.dist is not None else 1e9
+
     def _maybe_connect(self, p: Peer, now: float) -> None:
         c = self.cfg
         if not self.registered or not self.media_ready or self.my_sid is None or not self._wants_link(p):
@@ -947,6 +953,9 @@ class PeerManager:
             self._peer_prefs(p)
 
     # ------------------------------------------------------------ reporting
+
+    def heard_count(self) -> int:
+        return sum(1 for p in self.peers.values() if p.state == PS.CONNECTED)
 
     def nearby_count(self) -> int:
         return sum(1 for p in self.peers.values() if p.inside)
