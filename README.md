@@ -22,6 +22,8 @@
 
 Then start WoW the way you always do. **EqVoice starts with the game and closes with it.** A short setup in the game picks your microphone, speakers and talk key.
 
+**WoW: Forever:** the setup finds this client too. Start the game first, then EqVoice from the Start menu. It closes with the game. Keep the game visible, because EqVoice reads your position from a small strip of coloured squares at the top of its window. The settings are behind a double-click on EqVoice's tray icon.
+
 Windows may warn about an unknown program, because EqVoice is not code-signed. In the blue SmartScreen window choose **More info → Run anyway**. If your antivirus holds the file, allow it there; the source is all in this repository.
 
 Needs Windows 10 or 11 with Microsoft Edge (already there). To remove it: right-click the microphone in EqUpdater and choose **Uninstall**, or **Windows Settings → Apps → EqVoice**.

@@ -62,6 +62,7 @@ your voice); `realtest run` stops leftover test browsers itself.
 | Folder | What |
 |---|---|
 | `eqvoice-addon/EqVoice` | the addon (Lua 5.0, no libraries) |
+| `eqvoice-addon/EqVoiceForever` | the addon for the "WoW: Forever" client (Lua 5.1); how that client differs is in `docs/01`, section 2 |
 | `eqvoice-client` | desktop client: Python logic + a Chromium page for WebRTC |
 | `eqvoice-signalling` | the hub (Python, aiohttp) |
 | `eqvoice-signalling-cf` | the same hub for Cloudflare Workers + one Durable Object (replays the same recorded conversations; runs on the real Workers runtime locally via `npx wrangler dev`; not deployed) |

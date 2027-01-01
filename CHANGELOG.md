@@ -4,6 +4,10 @@
 
 - **Battlegrounds: everyone in yours hears each other at full volume, across the whole map, both factions.** No distance, no direction.
 - **Dungeons and raids: everyone in your group hears each other at full volume**, wherever they stand. No distance, no direction.
+- **EqVoice on WoW: Forever.** The setup finds that client and adds a small addon to it. Start the game, then EqVoice from the Start menu. It closes with the game. Distance and direction work as in the other game.
+  - The addon draws a small strip of coloured squares at the top of the screen, and EqVoice reads it from there. The game has to stay visible: covered or minimised, voice goes off after a few seconds.
+  - The settings are in EqVoice's own window: double-click its tray icon.
+  - Players of the two games do not hear each other.
 - Each player's own volume, mute and block still apply, and so does push to talk. The open world is as it was.
 
 ## 1.1.0
