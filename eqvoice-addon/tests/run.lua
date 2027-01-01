@@ -1080,6 +1080,115 @@ do
 	eq(OV.Lookup.order[1], "Pl0001", "the previous roster stays")
 end
 
+sec("battlegrounds and dungeons: everyone who shares one, at full volume")
+do
+	local TOGETHER = 4
+	local function reported(OV)
+		local by = {}
+		local st = OV.Frame.Decode(OV.lastBytes)
+		for i = 1, table.getn(st.results) do by[st.results[i].name] = st.results[i] end
+		return by, table.getn(st.results)
+	end
+	local function start(opts, names)
+		opts.classic, opts.fileApi = true, "WriteCustomFile"
+		local OV = Stub.Login(opts)
+		function OV.testRoster(seq) Stub.fs["eqvoice-in.txt"] = inboxText(OV, seq, "Me", names, "report=150") end
+		OV.testRoster(1)
+		return OV
+	end
+	local function together(r) return r ~= nil and math.floor(r.flags / TOGETHER) % 2 == 1 and r.dist == 0 end
+	local function letters(i) return string.char(97 + math.floor(i / 26), 97 + i % 26) end
+
+	-- 40 against 40, every one of them with EqVoice
+	local scores, names = { { name = "Me", faction = 0 } }, {}
+	for i = 1, 79 do
+		local name = "Fighter" .. letters(i)
+		names[i] = name
+		scores[i + 1] = { name = name, faction = i % 2 }
+	end
+	names[80] = "Outsider"
+	local units = { ["0x1"] = { name = names[1], player = true, dist = 33 }, ["0xO"] = { name = "Outsider", player = true, dist = 20 } }
+	local OV = start({ units = units }, names)
+	Stub.Advance(2)
+	local by, n = reported(OV)
+	eq(n, 2, "in the open world only the players the game sees")
+	eq(by[names[1]].dist, 33, "at their distance"); eq(by[names[1]].flags, 1, "and with no other flag")
+	eq(Stub.scoreAsks or 0, 0, "and no scoreboard is asked for")
+
+	Stub.instance, Stub.scores = "pvp", scores
+	Stub.FireEvent("PLAYER_ENTERING_WORLD")
+	Stub.Advance(1.5)
+	by, n = reported(OV)
+	eq(n, 80, "the whole battleground is in one frame, and the one player near you who is not on the scoreboard")
+	local all = true
+	for i = 1, 79 do if not together(by[names[i]]) then all = false end end
+	check(all, "all 79 others, of both factions, at 0 yards with the flag")
+	eq(by.Outsider.dist, 20, "a player who is not on the scoreboard keeps a distance"); eq(by.Outsider.flags, 1, "and has no flag")
+	eq(OV.Lookup.tokens[names[1]], nil, "the game is not asked where they stand, so they have no direction")
+
+	-- one faction's tab is selected on the scoreboard, and a player joins late
+	local late = { { name = "Me", faction = 0 }, { name = names[2], faction = 0 }, { name = "Newcomer", faction = 0 } }
+	names[81] = "Newcomer"
+	OV.testRoster(2)
+	Stub.scores = late
+	Stub.Advance(11)
+	by = reported(OV)
+	check(together(by.Newcomer), "a player who joined late is found at the next look")
+	check(together(by[names[1]]), "and the hidden faction is still heard")
+	local asks = Stub.scoreAsks
+	OV.testRoster(3)
+	Stub.Advance(10)
+	eq(Stub.scoreAsks - asks, 1, "the server is asked once in ten seconds")
+
+	-- out again
+	Stub.instance = nil
+	Stub.FireEvent("PLAYER_ENTERING_WORLD")
+	Stub.Advance(1.5)
+	by, n = reported(OV)
+	eq(n, 2, "after the battleground distance decides again"); eq(by[names[1]].dist, 33, "with the real distance")
+	check(not together(by[names[1]]), "and without the flag")
+
+	-- a scoreboard that arrives after you left means nothing
+	Stub.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+	Stub.Advance(1)
+	by, n = reported(OV)
+	eq(n, 2, "a late scoreboard adds nobody")
+
+	-- a dungeon with a party
+	local party = { ["party1"] = { name = "Tank", player = true }, ["party2"] = { name = "Healer", player = true } }
+	OV = start({ units = party, party = 2, instance = "party" }, { "Tank", "Healer", "Stranger" })
+	Stub.Advance(2)
+	by, n = reported(OV)
+	eq(n, 2, "the party, wherever it is in the dungeon"); check(together(by.Tank) and together(by.Healer), "at full volume")
+	party.party2 = nil
+	Stub.Advance(2)
+	by, n = reported(OV)
+	eq(n, 1, "a player who leaves the group is no longer heard")
+	Stub.instance = nil
+	Stub.Advance(2)
+	by, n = reported(OV)
+	eq(n, 0, "the same party outside is heard by distance")
+
+	-- a raid of forty
+	local raid, rn = {}, {}
+	for i = 1, 39 do raid[i] = "Raider" .. letters(i); rn[i] = raid[i] end
+	raid[40] = "Me"
+	OV = start({ units = {}, raid = 40, instance = "raid", members = raid }, rn)
+	Stub.Advance(2)
+	by, n = reported(OV)
+	eq(n, 39, "all of a raid of forty but yourself")
+
+	-- a client where the functions are missing, or raise: as if in the open world
+	OV = start({ units = {}, instance = "pvp", scores = scores }, names)
+	_G.GetBattlefieldScore = function() error("boom") end
+	Stub.Advance(2)
+	by, n = reported(OV)
+	eq(n, 0, "a scoreboard that raises is survived")
+	_G.RequestBattlefieldScoreData, _G.GetNumBattlefieldScores, _G.GetBattlefieldScore, _G.IsInInstance = nil, nil, nil, nil
+	Stub.Advance(2)
+	check(OV.Together.place == nil, "and so is a client without the functions")
+end
+
 require("panel_tests")(Stub, sec, check, eq)
 require("voice_ui_tests")(Stub, sec, check, eq)
 

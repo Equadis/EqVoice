@@ -28,7 +28,7 @@
 --   ..      realm name length, then the name
 --   ..      result count R
 --   R times: name length, name, distance (one byte, units of 0.5 yard, 254 max), flags
---            (1 = confirmed player, 2 = enemy)
+--            (1 = confirmed player, 2 = enemy, 4 = shares your battleground or dungeon: full volume, distance 0)
 --
 -- Cells (optical copy, for diagnostics): a grid of 32 x 10 cells in a screen corner, 6 bits each
 -- (two bits per colour channel: 0, 85, 170, 255). Cells 1..8 are a fixed anchor (the corners of
@@ -63,6 +63,7 @@ Frame.FLAG_TRUNCATED   = 128
 
 Frame.R_PLAYER = 1
 Frame.R_ENEMY  = 2
+Frame.R_TOGETHER = 4
 
 -- ------------------------------------------------------------------- CRC-16
 

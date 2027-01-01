@@ -11,6 +11,7 @@ Nearby.lua
 Frame.lua
 Scan.lua
 Inbox.lua
+Together.lua
 Lookup.lua
 Direction.lua
 Bridge.lua
