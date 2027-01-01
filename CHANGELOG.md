@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - **Battlegrounds: everyone in yours hears each other at full volume, across the whole map, both factions.** No distance, no direction.
 - **Dungeons and raids: everyone in your group hears each other at full volume**, wherever they stand. No distance, no direction.
