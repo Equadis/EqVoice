@@ -54,6 +54,23 @@ game reported → receive the realm roster → write its names for the addon →
 yards → report those to the hub → the hub confirms only mutual, agreeing reports → connect over WebRTC → volume
 follows yards → leaving range fades, then closes.
 
+### The "WoW: Forever" client
+
+That client has no file functions and loads no DLL: an addon cannot be told anything, it can only draw. Its addon knows where its own player stands and
+which way they face, and nobody else's distance. So the work is split differently (`eqvoice_client/forever.py`):
+
+1. `EqVoiceForever` draws character, realm, map, position, facing, and in an instance the names of the group or battleground (frame `BF3`, `02`).
+2. The client reads that strip off the game's window, and registers in the realm `Forever.<realm>`, apart from the 1.12 players.
+3. It tells the hub which 110-yard square the player is in, when that changes. The hub introduces the players of one square and the eight around it.
+4. Introduced players connect, and tell each other their exact positions over the connection's data channel, four times a second while they move. Each
+   side works out distance and direction, and the volume follows the same curve as on 1.12. Whoever is out of earshot is connected, silent, and not sent audio.
+5. Because only a connection tells how far away somebody is, a crowd is gone through in turns: 16 connections at most, the farthest make room.
+6. In a dungeon, raid or battleground there are no positions. The names are reported to the hub at 0 yards and linked when both name each other, as on 1.12.
+
+What changes for privacy: the hub learns the square (not on 1.12). Every EqVoice player in the nine squares around you learns your exact position, your IP
+address and that you are there, further than a voice carries. Players you blocked are not sent your position. What a modified client could do: claim a
+position it does not have, and so be heard from there or be introduced to the players there. Nothing in the game can confirm a position.
+
 ## 3. Threat and privacy model
 
 Scale: a fan project among people who opted in, not a bank. The goal is "cheap to attack is not profitable", and
@@ -144,6 +161,7 @@ eqvoice/
     run_sim.py  sim_world.py          server + two clients with simulated games / edit the simulated world
     loadtest.py                       N simulated clients against the hub
   eqvoice-addon/EqVoice/          EqVoice.toc, Util, Proto, Nearby, Frame, Scan, Inbox, Lookup, Bridge, Comm, Diag, Core
+  eqvoice-addon/EqVoiceForever/   the addon for the Forever client: Frame, Core
   eqvoice-addon/tests/              stub client + 440 checks
   eqvoice-client/eqvoice_client/
     app.py  peers.py  roster.py  signalling.py  config.py  identity.py  ptt.py  browser.py  logbuf.py

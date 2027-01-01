@@ -61,7 +61,8 @@ function connect() {
 
 // -------------------------------------------------------------------- opus
 
-function tuneOpus(sdp) {
+function tuneOpus(sdp, flat) {
+  if (flat) sdp = sdp.replace(/(a=rtpmap:\d+ opus\/48000\/2\r?\n)/i, '$1a=ptime:40\r\n');      // packets half as often: with eighty calls the headers outweigh the voice
   const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
   if (!m) return sdp;
   const pt = m[1];
@@ -107,6 +108,8 @@ function ipClass(a) {
 // first, so that a real browser can test them on their own.
 const VM = window.VoiceModel;
 const { normBitrate } = VM;
+
+const VOICE_TOTAL_KBPS = 1200;
 
 class Media {
   constructor() {
@@ -208,7 +211,7 @@ class Media {
       case 'spatial': this.setSpatial(c.value); break;
       case 'dir': { const p = this.peers.get(c.sid); if (p && p.ep === c.ep) p.az = (c.az === null || c.az === undefined || !isFinite(Number(c.az))) ? null : Number(c.az); } break;
       case 'mic_test': await this.setMicTest(!!c.on); break;
-      case 'deafen': this.deafened = !!c.value; this.peers.forEach((p) => { p.audio.muted = this.deafened; }); break;
+      case 'deafen': this.deafened = !!c.value; this.outputs().forEach((a) => { a.muted = this.deafened; }); break;
       case 'volume': { const v = Math.max(0, Math.min(2, Number(c.value))); if (isFinite(v)) { this.volumes[c.sid] = v; const p = this.peers.get(c.sid); if (p) p.userVol = v; } } break;
       case 'master': this.master = Math.max(0, Math.min(2, Number(c.value))); break;
       case 'input_gain': await this.setInputGain(c.value); break;
@@ -219,6 +222,7 @@ class Media {
       case 'level': this.autoLevel = !!c.value; break;
       case 'cue': this.cue(c.kind).catch((e) => console.warn('cue', e)); break;
       case 'self_state': this.selfMute = !!c.mute; this.selfDeaf = !!c.deaf; this.peers.forEach((p) => this.sendState(p)); break;
+      case 'pos': this.pos = c; this.peers.forEach((p) => this.sendPos(p)); break;
       case 'gate':                                                          // the noise gate's mode and bar changed: the filter takes it live
         this.gateMode = c.mode === 'manual' ? 'manual' : 'auto';
         if (isFinite(Number(c.db))) this.gateDb = Number(c.db);
@@ -512,17 +516,19 @@ class Media {
     const p = { sid: c.sid, ep: c.ep, pc, audio, raw, gain: 0, target: 0, step: 1, t0, userVol: this.volumes[c.sid] == null ? 1 : this.volumes[c.sid],
                 remoteSet: false, pending: [], sender: null, send: false, prev: { t: 0, rx: 0, tx: 0 },
                 stream: null, fx: null, route: 'none', outPeak: 0, silent: 0, lastRx: 0, maxbr: null, chainEnergy: 0, chainPeak: 0, lvMaxDb: -120,
-                loud: new VM.Loudness(), va: new VM.VoiceActivity(), vlevel: 0, loudT: performance.now(), dist: null, distS: null, gate: true, slew: 0.1, value: 0, refDb: null, levDb: 0, mute: !!c.mute,
+                loud: new VM.Loudness(), va: new VM.VoiceActivity(), vlevel: 0, loudT: performance.now(), dist: null, distS: null, gate: true, slew: 0.1, value: 0, refDb: null, levDb: 0, mute: !!c.mute, flat: !!c.flat,
                 az: null, azS: 0, dirW: 0, outL: 0, outR: 0 };
     this.peers.set(c.sid, p);
+    this.shareBitrate();
     // A small data channel beside the audio, the same on both ends (negotiated, id 1), carries what each side is doing: muted, deafened.
     try {
       p.dc = pc.createDataChannel('eqv', { negotiated: true, id: 1 });
-      p.dc.onopen = () => this.sendState(p);
+      p.dc.onopen = () => { this.sendState(p); this.sendPos(p); };
       p.dc.onmessage = (e) => {
         let m = null;
         try { m = JSON.parse(e.data); } catch (_) { return; }
         if (m && m.t === 'state') { p.whisper = !!m.whisper; send({ t: 'peer', sid: c.sid, ep: c.ep, type: 'vstate', mute: !!m.mute, deaf: !!m.deaf }); }
+        if (m && m.t === 'pos') send({ t: 'peer', sid: c.sid, ep: c.ep, type: 'pos', map: m.map, n: m.n, w: m.w });
       };
     } catch (e) { p.dc = null; console.warn('data channel', e); }
     if (this.micTrack) {
@@ -552,7 +558,7 @@ class Media {
                                           text: String(e.errorText || '').slice(0, 120), url: String(e.url || '').slice(0, 100) });
     if (c.initiator) {
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
-      offer.sdp = tuneOpus(offer.sdp);
+      offer.sdp = tuneOpus(offer.sdp, p.flat);
       await pc.setLocalDescription(offer);
       send({ t: 'peer', sid: c.sid, ep: c.ep, type: 'description', sdp_type: 'offer', sdp: pc.localDescription.sdp });
     }
@@ -566,7 +572,7 @@ class Media {
     for (const cand of p.pending.splice(0)) await p.pc.addIceCandidate(cand).catch((e) => console.warn('ice', e));
     if (c.type === 'offer') {
       const ans = await p.pc.createAnswer();
-      ans.sdp = tuneOpus(ans.sdp);
+      ans.sdp = tuneOpus(ans.sdp, p.flat);
       await p.pc.setLocalDescription(ans);
       send({ t: 'peer', sid: c.sid, ep: c.ep, type: 'description', sdp_type: 'answer', sdp: p.pc.localDescription.sdp });
     }
@@ -652,6 +658,12 @@ class Media {
     }
   }
 
+  // Where you stand (the Forever game only, which cannot measure distances): told to the players you are connected to, and to nobody else.
+  sendPos(p) {
+    if (!this.pos || this.pos.skip.includes(p.sid) || !p.dc || p.dc.readyState !== 'open') return;
+    try { p.dc.send(JSON.stringify({ t: 'pos', ...this.pos.at })); } catch (_) { /* a closing channel */ }
+  }
+
   setSend(p, on) {
     if (p.send === on) return;
     p.send = on;
@@ -666,6 +678,13 @@ class Media {
     // while leaving) and, as a fallback and a check, the volume of an ordinary voice there (value). The page works the real volume out
     // itself from the distance and how loud the speaker is being, so a raised voice carries further.
     if (c.dist !== undefined && c.dist !== null) p.dist = c.dist;
+    if (!!c.flat !== p.flat) {                               // shares your battleground or dungeon: the volume as told, and no direction
+      p.flat = !!c.flat;
+      this.dropFx(p);
+      p.route = 'none';
+      this.applyFx(p);
+    }
+    if (p.flat) p.dist = p.distS = null;
     p.gate = c.gate !== false;
     p.value = c.value;
     p.target = c.value;
@@ -678,6 +697,7 @@ class Media {
     const p = this.peers.get(sid);
     if (!p || (ep !== undefined && p.ep !== ep)) return;
     this.peers.delete(sid);
+    this.shareBitrate();
     try { p.pc.ontrack = p.pc.onicecandidate = p.pc.oniceconnectionstatechange = p.pc.onconnectionstatechange = null; if (p.dc) p.dc.onopen = p.dc.onmessage = null; p.pc.close(); } catch (_) {}
     p.audio.pause();
     p.audio.srcObject = null;
@@ -705,12 +725,14 @@ class Media {
         p.chainEnergy += rms * rms * dt;
         if (rms > p.chainPeak) p.chainPeak = rms;
         if (db > p.lvMaxDb) p.lvMaxDb = db;
-        p.fx.an.getFloatTimeDomainData(this.fxBuf);         // and the loudest sample leaving the chain since the last report
-        for (let i = 0; i < this.fxBuf.length; i++) { const a = Math.abs(this.fxBuf[i]); if (a > p.outPeak) p.outPeak = a; }
+        if (!p.fx.shared || db > -60) {                     // and the loudest sample leaving the chain since the last report
+          (p.fx.shared ? this.shared.an : p.fx.an).getFloatTimeDomainData(this.fxBuf);
+          for (let i = 0; i < this.fxBuf.length; i++) { const a = Math.abs(this.fxBuf[i]); if (a > p.outPeak) p.outPeak = a; }
+        }
       }
       const dtl = Math.min(0.1, (now - p.loudT) / 1000);
       p.loudT = now;
-      if (p.fx) {                                            // where they are heard from: follow the direction the shortest way round, and fade it in and out
+      if (p.fx && !p.fx.shared) {                            // where they are heard from: follow the direction the shortest way round, and fade it in and out
         const kd = 1 - Math.exp(-dtl / VM.SPATIAL.azTau);
         if (p.az !== null) p.azS = p.dirW < 0.01 ? p.az : p.azS + VM.azDelta(p.azS, p.az) * kd;
         p.dirW += ((p.az === null ? 0 : 1) - p.dirW) * kd;
@@ -745,11 +767,24 @@ class Media {
       p.levDb += (wantDb - p.levDb) * (1 - Math.exp(-dtl / VM.LEVEL.tau));
       const total = p.mute ? 0 : p.gain * Math.pow(10, p.levDb / 20) * p.userVol * this.master;       // a muted player (the mute list) is never played
       p.audio.volume = Math.max(0, Math.min(1, total));      // the element carries up to full volume ...
-      if (p.fx) p.fx.boost.gain.value = Math.max(1, Math.min(16, total));     // ... the boost everything above it (close up, a quiet microphone)
+      if (p.fx) p.fx.boost.gain.value = Math.max(p.fx.shared ? 0 : 1, Math.min(16, total));     // ... the boost everything above it (close up, a quiet microphone)
     });
   }
 
   // ---- how a voice is played: the chain every voice goes through (meter, boost, limiter) and the bitrate cap
+
+  // Your voice goes out once per call, and all of them together may take VOICE_TOTAL_KBPS: up to fifty calls keep the chosen rate.
+  callBitrate() {
+    if (!this.peers.size) return this.bitrate;
+    const share = Math.max(12, Math.floor(VOICE_TOTAL_KBPS / this.peers.size));
+    return this.bitrate > 0 ? Math.min(this.bitrate, share) : (share < 32 ? share : 0);
+  }
+
+  shareBitrate() {
+    if (this.callBitrate() === this.lastShare) return;
+    this.lastShare = this.callBitrate();
+    this.applyBitrateAll();
+  }
 
   sdpBitrate() { return (this.bitrate > 0 ? this.bitrate : 32) * 1000; }
 
@@ -770,12 +805,18 @@ class Media {
   //               -> boost -> limiter -> a stream the output element plays
   // The element keeps the speaker choice, the volume (up to full) and deafen exactly as before; the boost carries the volume above
   // full (a voice doubled up close) and the limiter keeps that from clipping.
+  // A voice without distance or direction (a battleground, a dungeon) skips all but the meter and its volume, and shares one limiter and one
+  // output element with the others like it: eighty chains of their own cost a whole processor core more.
   buildFx(p, ctx) {
     const src = ctx.createMediaStreamSource(p.stream);
     const meter = ctx.createAnalyser(); meter.fftSize = 1024;
     const boost = ctx.createGain();
-    const lim = ctx.createDynamicsCompressor();
-    lim.threshold.value = -10; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.12;
+    if (p.flat) {
+      src.connect(meter); src.connect(boost); boost.connect(this.sharedOut(ctx).lim);
+      p.fx = { src, meter, boost, shared: true, mode: 'mono' };
+      return;
+    }
+    const lim = this.limiter(ctx);
     const dest = ctx.createMediaStreamDestination();
     const an = ctx.createAnalyser(); an.fftSize = 512;
     // where the voice is heard from: a gain (quieter behind, on speakers), then nothing (mono), a stereo pan (speakers) or an HRTF point (headphones)
@@ -795,15 +836,35 @@ class Media {
     this.applySpatial(p);
   }
 
+  sharedOut(ctx) {
+    if (!this.shared) {
+      const lim = this.limiter(ctx), an = ctx.createAnalyser(), dest = ctx.createMediaStreamDestination(), audio = new Audio();
+      an.fftSize = 512;
+      lim.connect(an); lim.connect(dest);
+      audio.srcObject = dest.stream;
+      audio.muted = this.deafened;
+      this.applySink(audio);
+      this.shared = { lim, an, audio };
+    }
+    this.shared.audio.play().catch(() => {});
+    return this.shared;
+  }
+
+  limiter(ctx) {
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -10; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.12;
+    return lim;
+  }
+
   // Wire the direction stage for the mode in force: dirGain -> out, or through the stereo pan, or through the HRTF panner.
   applySpatial(p) {
-    const fx = p.fx;
-    if (!fx || fx.mode === this.spatial) return;
+    const fx = p.fx, mode = this.spatial;
+    if (!fx || fx.shared || fx.mode === mode) return;
     try { fx.dirGain.disconnect(); fx.sp.disconnect(); fx.hr.disconnect(); } catch (_) {}
-    if (this.spatial === 'speakers') { fx.dirGain.connect(fx.sp); fx.sp.connect(fx.out); }
-    else if (this.spatial === 'headphones') { fx.dirGain.connect(fx.hr); fx.hr.connect(fx.sp); fx.sp.connect(fx.out); }      // the HRTF puts it in front or behind, the pan adds the side (an HRTF alone is subtle for speech)
+    if (mode === 'speakers') { fx.dirGain.connect(fx.sp); fx.sp.connect(fx.out); }
+    else if (mode === 'headphones') { fx.dirGain.connect(fx.hr); fx.hr.connect(fx.sp); fx.sp.connect(fx.out); }      // the HRTF puts it in front or behind, the pan adds the side (an HRTF alone is subtle for speech)
     else fx.dirGain.connect(fx.out);
-    fx.mode = this.spatial;
+    fx.mode = mode;
   }
 
   routeDirect(p) {
@@ -822,8 +883,8 @@ class Media {
     if (!this.chainOn(p)) {
       p.raw.srcObject = p.stream;
       p.raw.play().catch(() => {});
-      p.audio.srcObject = p.fx.dest.stream;
-      p.audio.play().catch(() => {});
+      p.audio.srcObject = p.fx.shared ? null : p.fx.dest.stream;
+      if (!p.fx.shared) p.audio.play().catch(() => {});
     }
     p.route = name;
     p.silent = 0;
@@ -831,7 +892,7 @@ class Media {
 
   dropFx(p) {
     if (!p.fx) return;
-    try { p.fx.src.disconnect(); p.fx.boost.disconnect(); p.fx.lim.disconnect(); p.fx.dirGain.disconnect(); p.fx.sp.disconnect(); p.fx.hr.disconnect(); p.fx.out.disconnect(); } catch (_) {}
+    try { p.fx.src.disconnect(); p.fx.boost.disconnect(); if (!p.fx.shared) { p.fx.lim.disconnect(); p.fx.dirGain.disconnect(); p.fx.sp.disconnect(); p.fx.hr.disconnect(); p.fx.out.disconnect(); } } catch (_) {}
     p.fx = null;
   }
 
@@ -880,7 +941,7 @@ class Media {
     if (!this.chainOn(p)) { p.silent = 0; return; }
     const arriving = got > 400;
     const notIn = p.lvMaxDb < -75;
-    const notOut = p.lvMaxDb > -60 && p.outPeak < 0.001;
+    const notOut = p.lvMaxDb > -60 && p.outPeak < 0.001 * (p.fx.shared ? p.fx.boost.gain.value : 1);        // (a shared output is measured after the volume)
     if (arriving && (notIn || notOut)) p.silent++; else p.silent = 0;
     if (p.silent >= 5) this.fxFailed('the audio chain produced silence while a voice was arriving');
   }
@@ -890,10 +951,11 @@ class Media {
     try {
       const prm = p.sender.getParameters();
       if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
-      if (this.bitrate > 0) prm.encodings[0].maxBitrate = this.bitrate * 1000;
+      const kbps = this.callBitrate();
+      if (kbps > 0) prm.encodings[0].maxBitrate = kbps * 1000;
       else delete prm.encodings[0].maxBitrate;
       await p.sender.setParameters(prm);
-      p.maxbr = this.bitrate;
+      p.maxbr = kbps;
     } catch (e) { console.warn('maxBitrate', e); }
   }
 
@@ -903,7 +965,9 @@ class Media {
     if (audio.setSinkId) audio.setSinkId(this.outputId || '').catch((e) => console.warn('setSinkId', e));
   }
 
-  applySinkAll() { this.peers.forEach((p) => this.applySink(p.audio)); }
+  outputs() { return Array.from(this.peers.values(), (p) => p.audio).concat(this.shared ? [this.shared.audio] : []); }
+
+  applySinkAll() { this.outputs().forEach((a) => this.applySink(a)); }
 
   // A short blip when you mute, unmute, deafen or undeafen (falling = off, rising = on), through the same speakers as the voices (the system's when
   // those are gone). An audio context makes it, not an <audio> element with a sound in it: the browser does not load one of those in a window that is

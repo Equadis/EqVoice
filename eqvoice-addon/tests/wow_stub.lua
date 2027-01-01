@@ -5,12 +5,13 @@
 local Stub = {}
 
 Stub.root = nil           -- set by run.lua: path to eqvoice-addon/EqVoice
-Stub.files = { "Util", "Proto", "Nearby", "Frame", "Scan", "Inbox", "Lookup", "Direction", "Bridge", "Comm", "Status", "Control", "Panel", "Wizard", "Icons", "Core" }
+Stub.files = { "Util", "Proto", "Nearby", "Frame", "Scan", "Inbox", "Together", "Lookup", "Direction", "Bridge", "Comm", "Status", "Control", "Panel", "Wizard", "Icons", "Core" }
 
 local function reset()
 	Stub.now = 1000
 	Stub.playerName = "Me"
 	Stub.inGuild, Stub.raid, Stub.party = false, 0, 0
+	Stub.instance, Stub.members, Stub.scores, Stub.scoreSeen, Stub.scoreAsks = nil, nil, nil, nil, nil
 	Stub.sent = {}
 	Stub.said = {}                -- what the addon spoke aloud with SendChatMessage: { text, chan, t }
 	Stub.sayError = nil
@@ -361,6 +362,17 @@ function Stub.Boot(opts)
 	_G.IsInGuild = function() return Stub.inGuild end
 	_G.GetNumRaidMembers = function() return Stub.raid end
 	_G.GetNumPartyMembers = function() return Stub.party end
+	-- Stub.instance: nil (the open world), "pvp", "party" or "raid". Stub.members: your party or raid, without you.
+	-- Stub.scores: the scoreboard as the server sends it; the game shows it to addons once it has been asked for.
+	_G.IsInInstance = function() if Stub.instance then return 1, Stub.instance end return nil, "none" end
+	_G.GetRaidRosterInfo = function(i) return (Stub.members or {})[i] end
+	_G.RequestBattlefieldScoreData = function()
+		Stub.scoreAsks = (Stub.scoreAsks or 0) + 1
+		Stub.scoreSeen = Stub.scores
+		Stub.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+	end
+	_G.GetNumBattlefieldScores = function() return table.getn(Stub.scoreSeen or {}) end
+	_G.GetBattlefieldScore = function(i) local x = (Stub.scoreSeen or {})[i]; if x then return x.name, 0, 0, 0, 0, x.faction end end
 	_G.GetBuildInfo = function() return "1.12.1", "5875", "Sep 19 2006" end
 	_G.GetLocale = function() return "enUS" end
 	Stub.cvars = {}

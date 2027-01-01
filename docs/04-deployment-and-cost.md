@@ -54,6 +54,11 @@ Per player, the clients send a ping every 10 s and repeat a non-empty proximity 
 | standing near others | about 1,300 / hour | about 65 / hour |
 | walking about near others (worst case) | about 3,600 / hour | about 180 / hour |
 
+Forever players send the same pings, no proximity reports in the open world, and one `area` message per 110 yards (every 16 s running, every 8 s mounted): about
+590 messages / 30 requests an hour running all the time, 810 / 40 mounted. Each new connection is about 14 messages, and they connect to everybody within one or two
+squares, heard or not. In a crowd of more than 16 EqVoice users the turns add up to 6 connections a minute per player: about 5,000 messages / 250 requests an hour. A
+battleground of 80 EqVoice users sets up 3,160 connections at its start: about 47,500 messages / 2,400 requests, then 65 requests per player and hour.
+
 At the worst case the free allowance covers about **550 player-hours a day**; when players are mostly alone, over
 5,000. Duration is not the limit: an object that never hibernates uses 0.125 GB x 86,400 s = 10,800 GB-s a day.
 Estimates from the message rates in the clients, not measurements on Cloudflare.

@@ -20,3 +20,7 @@ def _no_real_game_processes(monkeypatch):
     except Exception:                                                            # noqa: BLE001
         return
     monkeypatch.setattr(installer, "running_wow_processes", lambda: [])
+    monkeypatch.setattr(installer, "launcher_forever_dir", lambda: None)
+    monkeypatch.setattr(installer, "find_forever_dir", installer.forever_dir)                      # never the one on the PC that runs the tests
+    find = installer.procs.find
+    monkeypatch.setattr(installer.procs, "find", lambda *names: [] if installer.GAME_EXE in names else find(*names))

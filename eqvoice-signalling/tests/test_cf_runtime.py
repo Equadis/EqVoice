@@ -219,6 +219,30 @@ def test_sessions_survive_the_object_hibernating():
     run(go(), 120)
 
 
+def test_areas_link_neighbours_and_survive_the_object_hibernating():
+    """The Forever client reports its square once and then nothing: the square has to be in the attachment."""
+    async def go():
+        async with aiohttp.ClientSession() as s:
+            r = "Forever." + realm()
+            a, b, c = [await Raw(s).open() for _ in range(3)]
+            for x in (a, b, c):
+                assert (await x.register(letters(), r))["t"] == "registered"
+            await a.send({"t": "area", "cell": [0, 4, 4]})
+            await b.send({"t": "area", "cell": [0, 5, 3]})
+            met = await a.wait(lambda m: m.get("t") == "peer_available")
+            assert met["sid"] == b.sid and "distance" not in met
+            await asyncio.sleep(25)                                # silent: the object is gone, the sockets are not
+            await c.send({"t": "area", "cell": [0, 5, 5]})
+            await a.wait(lambda m: m.get("t") == "peer_available" and m["sid"] == c.sid, 20)
+            await a.send({"t": "offer", "to": b.sid, "ep": 1, "data": {}})
+            await b.wait(lambda m: m.get("t") == "offer")
+            await c.send({"t": "area"})
+            await a.wait(lambda m: m.get("t") == "peer_out_of_range" and m["sid"] == c.sid)
+            for x in (a, b, c):
+                await x.drop()
+    run(go(), 120)
+
+
 @pytest.mark.skipif(os.environ.get("EQVOICE_CF_SKIP_CAP") == "1", reason="would open 21 sockets from this address")
 def test_the_per_address_cap_refuses_the_extra_connection():
     async def go():

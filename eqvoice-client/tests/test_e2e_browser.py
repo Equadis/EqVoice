@@ -410,6 +410,7 @@ def test_what_each_player_is_doing_is_shared_over_the_voice_connection(tmp_path)
             await until(lambda: (peer(b, "Alice") or {}).get("state") == "CONNECTED" and (peer(a, "Bobby") or {}).get("state") == "CONNECTED", 40, "connected")
             vs = lambda app, who: (peer(app, who) or {}).get("vstate")             # noqa: E731
             await until(lambda: vs(b, "Alice") in ("o", "s") and vs(a, "Bobby") in ("o", "s"), 20, "each side learns the other's microphone is open (%r, %r)" % (vs(b, "Alice"), vs(a, "Bobby")))
+            await until(lambda: None not in (stat(a, "Bobby", "muted", None), stat(b, "Alice", "muted", None)), 10, "the first statistics")
             a._on_ui({"cmd": "mute", "value": True})
             await until(lambda: vs(b, "Alice") == "m", 15, "Alice mutes: Bobby's side shows muted")
             assert vs(a, "Bobby") in ("o", "s"), "and Bobby is unaffected"
@@ -675,3 +676,65 @@ def test_a_blocked_player_is_not_played_and_receives_nothing_and_both_come_back_
             await until(lambda: stat(b, "Alice", "vol") > 0.9, 10, "unblocked: Alice is heard again")
             await until(lambda: stat(b, "Alice", "sending") is True, 10, "and Bobby's voice goes to her again")
     run(go(), 240)
+
+
+def test_a_battleground_is_heard_at_full_volume_without_direction_in_a_real_engine(tmp_path):
+    async def go():
+        async with Scene(tmp_path, ice_servers=[]) as sc:
+            a = await sc.add("Alice", at=(0, 0), real_browser=True, cfg=REAL)
+            b = await sc.add("Bobby", at=(2000, 0), real_browser=True, cfg=REAL)
+            await until(lambda: a.mic.get("state") == "ok" and b.mic.get("state") == "ok", 40, "fake microphones")
+            sc.world.enter("Alice", "Bobby")                     # 2000 yards apart, in one battleground
+            await until(lambda: (peer(a, "Bobby") or {}).get("state") == "CONNECTED"
+                        and (peer(b, "Alice") or {}).get("state") == "CONNECTED", 40, "both CONNECTED")
+            await until(lambda: stat(a, "Bobby", "gain", -1) == 1.0 and stat(b, "Alice", "gain", -1) == 1.0, 10, "full volume both ways")
+            await until(lambda: stat(a, "Bobby", "out") > 0.01 and stat(b, "Alice", "out") > 0.01, 20, "the voice comes out of the speakers' end")
+            s = peer(a, "Bobby")["stats"]
+            assert s["fx"] == "chain" and s["spatial"] == "mono" and s["az"] is None and s["boost"] == 1.0
+            # one player's own volume, above and below full, and the mute list
+            a.peers.set_volume("Bobby", 1.5)
+            await until(lambda: stat(a, "Bobby", "boost") == 1.5, 5, "150 percent")
+            a.peers.set_muted("Bobby", True)
+            await until(lambda: stat(a, "Bobby", "boost", -1) == 0, 5, "muted")
+            await asyncio.sleep(4)
+            assert a.fx_error == "", "a muted voice is not mistaken for a broken audio chain"
+            a.peers.set_muted("Bobby", False)
+            a.peers.set_volume("Bobby", 1.0)
+            # the battleground ends and they stand side by side in the world: the same call goes on, by distance and with a direction
+            sc.walk_to("Alice", "Bobby", 20)
+            sc.world.leave("Alice", "Bobby")
+            want = voice_gain(20, a.peers.cfg.curve)
+            await until(lambda: abs(stat(a, "Bobby", "gain", -1) - want) < 0.05, 10, "the volume for 20 yards")
+            await until(lambda: stat(a, "Bobby", "spatial", "") == "headphones" and stat(a, "Bobby", "out") > 0.005, 10, "its own chain again")
+            assert a.mic.get("pcs") == 1 and a.fx_error == ""
+    run(go())
+
+
+@pytest.mark.skipif(__import__("shutil").which("luajit") is None, reason="luajit not found")
+def test_two_forever_players_hear_each_other_by_position_in_real_engines(tmp_path):
+    """The whole path of the other game: the Lua addon's pixels, the hub's squares, positions over the real data channel, real audio."""
+    from forever_scene import ForeverScene
+
+    async def go():
+        async with ForeverScene(tmp_path) as sc:
+            a = await sc.add("Alice", 0, 0, real_browser=True, cfg=REAL)
+            b = await sc.add("Bobby", 0, 100, real_browser=True, cfg=REAL)       # the next square, out of earshot, to Alice's left
+            await until(lambda: a.mic.get("state") == "ok" and b.mic.get("state") == "ok", 40, "fake microphones")
+            await until(lambda: (peer(a, "Bobby") or {}).get("state") == "CONNECTED" and peer(a, "Bobby")["dist"] == 100.0
+                        and (peer(b, "Alice") or {}).get("dist") == 100.0, 40, "connected, and each knows where the other is")
+            await asyncio.sleep(3)
+            assert stat(a, "Bobby", "gain", -1) == 0 and stat(a, "Bobby", "out", 0) < 0.001, "out of earshot"
+            sent = stat(a, "Bobby", "tx", 0)
+            await asyncio.sleep(2)
+            assert stat(a, "Bobby", "tx", 0) - sent < 500, "and the microphone is not sent to him"
+            sc.world["Bobby"].at(0, 20)
+            want = voice_gain(20, a.peers.cfg.curve)
+            await until(lambda: abs(stat(a, "Bobby", "gain", -1) - want) < 0.05 and abs(stat(b, "Alice", "gain", -1) - want) < 0.05, 10, "the volume for 20 yards")
+            await until(lambda: stat(a, "Bobby", "out") > 0.005 and stat(b, "Alice", "out") > 0.005, 20, "both are heard")
+            await until(lambda: round(stat(a, "Bobby", "az", 0) or 0) == -90 and stat(a, "Bobby", "spatial", "") == "headphones", 5, "from the left")
+            sc.world["Alice"].enter("party", "Bobby")
+            sc.world["Bobby"].enter("party", "Alice")
+            await until(lambda: stat(a, "Bobby", "gain", -1) == 1.0 and stat(a, "Bobby", "spatial", "") == "mono", 20, "a dungeon: full volume, no direction")
+            assert peer(a, "Bobby")["stats"]["az"] is None
+            assert a.fx_error == "" and b.fx_error == ""
+    run(go())

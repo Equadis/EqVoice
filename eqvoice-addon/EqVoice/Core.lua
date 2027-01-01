@@ -140,6 +140,7 @@ local function runLookups(now)
 	if fresh and OV.Lookup.n > 0 then
 		if now - OV.lastScan >= OV.Lookup.cfg.interval then
 			OV.lastScan = now
+			OV.Together.Update(now)
 			OV.Lookup.Scan(now)
 			OV.dirty = true
 		end
@@ -235,6 +236,7 @@ function OV.OnEvent(event, a1, a2, a3, a4)
 		if not OV.started then
 			OV.Start()
 		end
+		OV.Together.Reset()                  -- another map: whoever shared the last one is gone
 		OV.locAt = -100
 	elseif event == "CHAT_MSG_ADDON" then
 		if not OV.started then return end
@@ -244,6 +246,8 @@ function OV.OnEvent(event, a1, a2, a3, a4)
 			OV.Comm.SendBye(now)
 			OV.PublishLogout(now)
 		end
+	elseif event == "UPDATE_BATTLEFIELD_SCORE" then
+		OV.Together.OnScore()
 	elseif event == "ZONE_CHANGED_NEW_AREA" then
 		OV.locAt = -100
 	end
@@ -418,6 +422,7 @@ local function install()
 	f:RegisterEvent("PLAYER_LOGOUT")
 	f:RegisterEvent("CHAT_MSG_ADDON")
 	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	f:RegisterEvent("UPDATE_BATTLEFIELD_SCORE")
 	f:SetScript("OnEvent", function()
 		OV.OnEvent(event, arg1, arg2, arg3, arg4)
 	end)

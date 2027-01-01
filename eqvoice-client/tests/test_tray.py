@@ -162,6 +162,8 @@ def test_show_window_finds_a_window_titled_exactly_eqvoice_and_no_other():
 class FakeApp:
     """What start_tray needs of the App, and what it asks of it."""
 
+    game_panel = True
+
     def __init__(self, tray_setting=True, developer=False):
         from eqvoice_client.config import Config
         self.cfg = Config.load(Path(__import__("tempfile").mkdtemp(prefix="eqvoice-tray-")), {"ui": {"tray": tray_setting, "developer": developer}})
@@ -239,25 +241,26 @@ def chrome_like(title, cls="Chrome_WidgetWin_1", visible=True):
 
 
 def test_hide_windows_takes_the_engine_window_off_the_screen_and_leaves_every_other_one():
-    engine = chrome_like("EqVoice engine")
-    window = chrome_like("EqVoice")
-    not_a_browser = tray.user32.CreateWindowExW(0, "Static", "EqVoice engine", 0x90000000, -3000, -3000, 60, 40, None, None,
+    # (titles of their own: the EqVoice of whoever runs the tests may be on)
+    engine = chrome_like("EqVoice-test engine")
+    window = chrome_like("EqVoice-test")
+    not_a_browser = tray.user32.CreateWindowExW(0, "Static", "EqVoice-test engine", 0x90000000, -3000, -3000, 60, 40, None, None,
                                                 tray.kernel32.GetModuleHandleW(None), None)
-    longer = chrome_like("EqVoice engine notes")
+    longer = chrome_like("EqVoice-test engine notes")
     try:
-        assert tray.hide_windows("EqVoice engine") == (1, 1), "one browser window has that title, and it was showing"
+        assert tray.hide_windows("EqVoice-test engine") == (1, 1), "one browser window has that title, and it was showing"
         assert not tray.user32.IsWindowVisible(engine), "off the screen, and with it off the taskbar"
         assert tray.user32.IsWindowVisible(window), "the real window is not the engine"
         assert tray.user32.IsWindowVisible(not_a_browser), "a window of another kind with the same title is left alone"
         assert tray.user32.IsWindowVisible(longer), "and one whose title only starts the same"
-        assert tray.hide_windows("EqVoice engine") == (1, 0), "already hidden: found, nothing to do"
-        assert tray.find_windows("EqVoice engine") == [(engine, False)]
-        assert tray.show_window("EqVoice") is True and tray.user32.IsWindowVisible(window)
+        assert tray.hide_windows("EqVoice-test engine") == (1, 0), "already hidden: found, nothing to do"
+        assert tray.find_windows("EqVoice-test engine") == [(engine, False)]
+        assert tray.show_window("EqVoice-test") is True and tray.user32.IsWindowVisible(window)
         assert not tray.user32.IsWindowVisible(engine), "showing the window does not bring the engine's back"
     finally:
         for h in (engine, window, not_a_browser, longer):
             tray.user32.DestroyWindow(h)
-    assert tray.hide_windows("EqVoice engine") == (0, 0), "no window, no problem"
+    assert tray.hide_windows("EqVoice-test engine") == (0, 0), "no window, no problem"
 
 
 class OwnThreadWindow:
@@ -379,6 +382,27 @@ def test_a_developer_build_also_has_its_window():
         try:
             lines = menu_lines(icon)
             assert "Open developer window" in lines and lines[-1] == "Exit EqVoice", lines
+        finally:
+            icon.stop()
+    asyncio.run(go())
+
+
+def test_without_a_panel_in_the_game_the_settings_are_in_the_window():
+    import asyncio
+    from eqvoice_client import launcher
+
+    async def go():
+        app = FakeApp()
+        app.game_panel = False
+        icon = launcher.start_tray(app, asyncio.get_running_loop(), title="EqVoice-nobody-has-this-title")
+        try:
+            assert "Open settings" in menu_lines(icon)
+            tray.user32.PostMessageW(icon.hwnd, tray.WM_TRAY, 1, tray.WM_LBUTTONDBLCLK)
+            for _ in range(100):
+                if app.reopened:
+                    break
+                await asyncio.sleep(0.02)
+            assert app.reopened == 1
         finally:
             icon.stop()
     asyncio.run(go())

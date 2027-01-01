@@ -228,7 +228,7 @@ function Panel.Model(now)
 		local muted = pick("pm:" .. key, (p.muted or S.muted[key]) and true or false, now)
 		local blocked = pick("pb:" .. key, (p.blocked or S.blocked[key]) and true or false, now)
 		local vol = pick("pv:" .. key, p.vol or 100, now)
-		local info = (p.dist and (string.format("%d yd", math.floor(p.dist + 0.5))) or "? yd")
+		local info = p.together and "full volume" or (p.dist and (string.format("%d yd", math.floor(p.dist + 0.5))) or "? yd")
 		if p.speaking then info = info .. "  speaking"
 		elseif not p.connected then info = info .. "  connecting" end
 		if p.path == "relay" then info = info .. "  relay" end
@@ -1764,7 +1764,7 @@ local function applyPlayer(f, m, now)
 	setSelected(f.bMute, muted, true)
 	face(f.bBlock, blocked and THEME.dangerHi or THEME.danger, THEME.dangerEdge)                -- red; brighter while they are blocked
 	if row then
-		f.sub:SetText(string.format("%s%s", row.dist and (string.format("%d yd away", math.floor(row.dist + 0.5))) or "out of range", row.connected and "" or "  (connecting)"))
+		f.sub:SetText(string.format("%s%s", row.together and "in your battleground or dungeon" or row.dist and (string.format("%d yd away", math.floor(row.dist + 0.5))) or "out of range", row.connected and "" or "  (connecting)"))
 	else
 		f.sub:SetText("not near you now: these settings are kept")
 	end

@@ -106,7 +106,7 @@ function Status.Parse(text)
 				t.npeers = t.npeers + 1
 				local state = f[6]
 				if not state or string.len(state) ~= 1 or not string.find(Status.STATES, state, 1, true) then state = "-" end
-				local row = { name = f[1], dist = tonumber(f[2]), connected = (f[3] == "1"), speaking = (f[4] == "1"), path = f[5], state = state, muted = (f[7] == "1"),
+				local row = { name = f[1], dist = tonumber(f[2]), together = (f[2] == "="), connected = (f[3] == "1"), speaking = (f[4] == "1"), path = f[5], state = state, muted = (f[7] == "1"),
 					blocked = (f[8] == "1"), vol = tonumber(f[9] or "") or 100 }
 				t.peers[t.npeers] = row
 				t.byName[string.lower(f[1])] = row

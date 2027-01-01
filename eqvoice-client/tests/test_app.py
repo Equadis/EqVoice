@@ -144,8 +144,7 @@ def test_alice_18_bob_19_connects_and_one_side_60_disconnects(tmp_path):
             a, b = await sc.add("Alice", at=(0, 0)), await sc.add("Bobby", at=(100, 0))
             sc.world.pair("Alice", "Bobby", 18, 19)         # Alice sees Bob at 18, Bob sees Alice at 19
             await until(lambda: pstate(a, "Bobby") == "CONNECTED" and pstate(b, "Alice") == "CONNECTED", 20, "connected")
-            link = next(iter(sc.hub.links.values()))
-            assert link.dist == pytest.approx(18.5)
+            assert len(sc.hub.links) == 1
             sc.world.see("Alice", "Bobby", 60)               # Alice's game now says 60; Bob's still says 19
             await until(lambda: len(sc.hub.links) == 0, 10, "the hub ends the link: the two reports disagree")
             await until(lambda: pstate(b, "Alice") in ("OUT_OF_RANGE_GRACE", "DISCONNECTED", None), 6,

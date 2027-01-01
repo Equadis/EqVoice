@@ -106,7 +106,7 @@ JSON text frames, `v: 2`. The Python hub (`eqvoice_signalling/hub.py`) is the re
 | client → hub | `register` | `v:2`, `sid` (22 base64url, 128 random bits), `realm`, `character`, `pub` (Ed25519), `sig` over `"OV2-REG\0" nonce \0 sid \0 realm \0 character`, `code?`, `token?` |
 | hub → client | `registered` | `sid`, `token`, `lease`, `now`, `roster` (`[[name, sid], …]`, ≤300), `more` |
 | hub → client | `roster_update` | `add: [[name, sid]]` and/or `remove: [sid]` (sent to the realm only) |
-| client → hub | `proximity` | `peers: [[name, yards, ts], …]`, ≤64, the **complete** current set (replaces the last) |
+| client → hub | `proximity` | `peers: [[name, yards, ts], …]`, ≤100, the **complete** current set (replaces the last) |
 | hub → client | `peer_available` / `peer_out_of_range` | `sid`, `character`, `distance` (shared, 0.1 yd) |
 | client ↔ hub ↔ client | `offer` `answer` `ice` `bye` | to: `{to, ep, data}`; relayed as `{from, ep, data}` **only between linked sessions** |
 | both | `ping` / `pong` | `ts` echoed |

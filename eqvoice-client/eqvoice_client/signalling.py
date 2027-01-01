@@ -32,6 +32,7 @@ PROTOCOL_VERSION = 2
 PING_EVERY = 10.0
 PROX_MIN_INTERVAL = 0.5          # proximity messages leave at most this often (the hub allows 4/s sustained)
 PROX_KEEPALIVE = 4.0             # an unchanged non-empty report is repeated this often (the hub forgets after 6 s)
+AREA_MIN_INTERVAL = 1.0          # as long as this between two area messages
 PROX_MOVE = 2.0                  # yards a distance must change by to be worth a message
 
 
@@ -57,6 +58,9 @@ class SignallingClient:
         self._prox: Optional[list] = None               # [(name, yards)] wanted
         self._prox_sent: Optional[list] = None
         self._prox_t = -1e9
+        self._area: Optional[tuple] = None              # (map, x, y) wanted
+        self._area_sent: Optional[tuple] = None
+        self._area_t = -1e9
         self._ping_t = 0.0
         self.sent = self.received = 0
         self.prox_sent = 0
@@ -71,14 +75,21 @@ class SignallingClient:
         if ident is self.ident:
             return
         self.ident = ident
-        self._prox = self._prox_sent = None
+        self._prox = self._prox_sent = self._area = self._area_sent = None
         log.info("identity: %s", "none" if ident is None else "%s on %s" % (ident.character, ident.realm))
         self._wake.set()                 # the running session notices, says goodbye and ends
 
     def report_proximity(self, entries) -> None:
         """``entries``: [(name, yards)] the game sees right now. Sent coalesced; an empty list withdraws everything."""
-        self._prox = sorted((n, round(float(d), 1)) for n, d in entries)[: int(self.limits.get("max_report", 64))]
+        nearest = sorted(entries, key=lambda e: (e[1], e[0]))[: int(self.limits.get("max_report", 64))]
+        self._prox = sorted((n, round(float(d), 1)) for n, d in nearest)
         self._wake.set()
+
+    def report_area(self, cell: Optional[tuple]) -> None:
+        """The square of the map the player stands in, or None. (Forever: see forever.py.)"""
+        if cell != self._area:
+            self._area = cell
+            self._wake.set()
 
     def send_signal(self, to: str, kind: str, ep: int, data: dict) -> bool:
         if self.state != "registered" or self._ws is None or self._ws.closed or self._outq is None:
@@ -206,6 +217,7 @@ class SignallingClient:
             ident.token = ack.get("token", "") or ident.token
             self.registered_at = time.monotonic()
             self._prox_sent, self._prox_t = None, -1e9
+            self._area_sent, self._area_t = None, -1e9
             self._set_state("registered")
             log.info("registered as %s on %s (roster %d+%s, lease %ss)", ident.character, ident.realm,
                      len(ack.get("roster") or []), ack.get("more", 0), ack.get("lease"))
@@ -218,6 +230,7 @@ class SignallingClient:
             try:
                 while not self._stop and not reader.done() and self.ident is ident:
                     await self._flush_proximity()
+                    await self._flush_area()
                     self._wake.clear()
                     try:
                         await asyncio.wait_for(self._wake.wait(), 0.25)
@@ -279,6 +292,14 @@ class SignallingClient:
         await self._send({"t": "proximity", "peers": [[n, d, ts] for n, d in want]})
         self.prox_sent += 1
         trace("proximity_sent", to="hub", peers=["%s:%.1f" % (n, d) for n, d in want] or "(none)")
+
+    async def _flush_area(self) -> None:
+        now = self.clock()
+        if self._area == self._area_sent or "area_links" not in self.limits or now - self._area_t < AREA_MIN_INTERVAL:
+            return
+        self._area_sent, self._area_t = self._area, now
+        await self._send({"t": "area", "cell": list(self._area)} if self._area is not None else {"t": "area"})
+        trace("area_sent", to="hub", area=self._area)
 
     async def _expect(self, ws, kind: str, timeout: float, ident: Identity) -> dict:
         end = time.monotonic() + timeout

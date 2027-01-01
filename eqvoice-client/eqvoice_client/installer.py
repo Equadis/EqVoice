@@ -30,6 +30,7 @@ log = logging.getLogger("eqvoice.installer")
 
 IS_WINDOWS = sys.platform == "win32"
 ADDON_NAME = "EqVoice"
+FOREVER_ADDON = "EqVoiceForever"                 # the addon for the "WoW: Forever" client
 LEGACY_ADDON_NAME = "OctoVoice"                  # what the addon was called before: it must not stay beside the new one (two addons, one /eqvc)
 GAME_EXE = "WoW.exe"
 NAME_HINTS = ("wow", "warcraft", "octo", "turtle", "vanilla", "classic")
@@ -63,18 +64,18 @@ def app_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def addon_source() -> Optional[Path]:
+def addon_source(name: str = ADDON_NAME) -> Optional[Path]:
     """The addon folder to copy from: inside the exe, or the repository, or a pack folder next to the client."""
     here = Path(__file__).resolve()
     cands = []
     if os.environ.get("EQVOICE_ADDON_SRC"):
         cands.append(Path(os.environ["EQVOICE_ADDON_SRC"]))
     if bundle_dir():
-        cands.append(bundle_dir() / "addon" / ADDON_NAME)                                       # type: ignore[operator]
-    cands += [here.parent.parent.parent / "eqvoice-addon" / ADDON_NAME,
-              here.parent.parent.parent / "addon" / ADDON_NAME]
+        cands.append(bundle_dir() / "addon" / name)                                             # type: ignore[operator]
+    cands += [here.parent.parent.parent / "eqvoice-addon" / name,
+              here.parent.parent.parent / "addon" / name]
     for c in cands:
-        if (c / (ADDON_NAME + ".toc")).exists():
+        if (c / (name + ".toc")).exists():
             return c
     return None
 
@@ -100,10 +101,45 @@ def read_hub(folder: Optional[Path] = None) -> Optional[tuple]:
 # -------------------------------------------------------------------------------------------- the game
 
 def is_wow_dir(p) -> bool:
+    """The folder of a 1.12 game."""
     try:
-        return p is not None and (Path(p) / GAME_EXE).is_file()
+        return p is not None and (Path(p) / GAME_EXE).is_file() and not is_forever_dir(p)
     except OSError:
         return False
+
+
+# The "WoW: Forever" client, as OctoLauncher installs it: <root>/.octo-forever marks the install, <root>/_forever_/Wow.exe is the game. Windows cannot
+# tell that Wow.exe from 1.12's WoW.exe, so the mark decides.
+FOREVER_MARK, FOREVER_FOLDER = ".octo-forever", "_forever_"
+
+
+def is_forever_dir(p) -> bool:
+    """The folder that holds the Forever client's Wow.exe and Interface."""
+    try:
+        return p is not None and (Path(p) / GAME_EXE).is_file() and (Path(p).absolute().parent / FOREVER_MARK).exists()
+    except OSError:
+        return False
+
+
+def forever_dir(p) -> Optional[Path]:
+    """The Forever game folder that ``p`` stands for: itself, or the one in it when it is the root of the install."""
+    return next((d for d in (Path(p), Path(p) / FOREVER_FOLDER) if is_forever_dir(d)), None) if p else None
+
+
+def launcher_forever_dir() -> Optional[Path]:
+    """Where OctoLauncher says it installed the Forever client."""
+    import json
+    try:
+        d = json.loads((Path(os.environ.get("APPDATA") or "") / "octo-launcher" / "forever-beta.json").read_text(encoding="utf-8"))
+        return Path(d["installDir"]) / str(d.get("gameFolder") or FOREVER_FOLDER)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
+def find_forever_dir(saved: str = "") -> Optional[Path]:
+    """The Forever game folder, or None: the one saved, a running game, the one OctoLauncher names, the usual places."""
+    usual = [base / name for root in fixed_drives() for base in (root, root / "Games") for name in ("OctoWoW Forever", "WoW Forever", "Forever")]
+    return next((d for d in map(forever_dir, [saved] + running_wow_dirs() + [launcher_forever_dir()] + usual) if d is not None), None)
 
 
 if IS_WINDOWS:
@@ -338,13 +374,13 @@ class InstallResult:
         return "addon installed in %s (%d file(s) updated%s%s)" % (self.folder, self.changed, ", %d old one(s) removed" % self.removed if self.removed else "", tail)
 
 
-def install_addon(wow: Path, src: Optional[Path] = None) -> InstallResult:
+def install_addon(wow: Path, src: Optional[Path] = None, name: str = ADDON_NAME) -> InstallResult:
     """Copy the addon into the game. Only files that differ are written, so a second run (or a game that is open) is harmless.
     Files from an older version that are no longer part of the addon are removed from EqVoice's own folder."""
-    src = Path(src) if src else addon_source()
-    if src is None or not (src / (ADDON_NAME + ".toc")).exists():
+    src = Path(src) if src else addon_source(name)
+    if src is None or not (src / (name + ".toc")).exists():
         raise InstallError("The addon files are missing from this copy of EqVoice. Download it again.")
-    dst = Path(wow) / "Interface" / "AddOns" / ADDON_NAME
+    dst = Path(wow) / "Interface" / "AddOns" / name
     res = InstallResult(dst)
     try:
         dst.mkdir(parents=True, exist_ok=True)
@@ -369,7 +405,8 @@ def install_addon(wow: Path, src: Optional[Path] = None) -> InstallResult:
         raise InstallError("Windows would not let EqVoice write into %s (%s)." % (dst, e), permission=True) from e
     except OSError as e:
         raise InstallError("Could not install the addon into %s: %s" % (dst, e)) from e
-    res.legacy = remove_legacy(wow)
+    if name == ADDON_NAME:
+        res.legacy = remove_legacy(wow)
     return res
 
 

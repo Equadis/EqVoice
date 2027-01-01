@@ -30,7 +30,7 @@ _G _VERSION assert collectgarbage error getmetatable ipairs loadstring next pair
 print rawequal rawget rawset setmetatable tonumber tostring type unpack xpcall
 string table math getglobal setglobal
 time date GetTime GetLocale GetBuildInfo GetCVar UnitName IsInGuild
-GetNumRaidMembers GetNumPartyMembers CreateFrame UIParent WorldMapFrame DEFAULT_CHAT_FRAME
+GetNumRaidMembers GetNumPartyMembers GetRaidRosterInfo IsInInstance GetNumBattlefieldScores GetBattlefieldScore RequestBattlefieldScoreData CreateFrame UIParent WorldMapFrame DEFAULT_CHAT_FRAME
 SlashCmdList SendAddonMessage SendChatMessage SetMapToCurrentZone GetCurrentMapContinent GetCurrentMapZone
 GetPlayerMapPosition GetRealZoneText
 JoinChannelByName GetChannelName LeaveChannelByName

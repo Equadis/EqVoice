@@ -41,13 +41,14 @@ def fill(profile, names):
 
 def test_the_caches_of_a_profile_go_and_the_settings_stay(tmp_path):
     """Preferences holds the salt of the device ids: without it the microphone the player chose would not be found again."""
-    for profile in (tmp_path / "browser-profile", tmp_path / "copy-2" / "browser-profile"):
+    profiles = [tmp_path / d / "browser-profile" for d in ("", "copy-2", "forever", "forever/copy-2")]
+    for profile in profiles:
         fill(profile, browser.CACHES + ("Default/Local Storage",))
         (profile / "Default" / "Preferences").write_text("{}", encoding="utf-8")
         (profile / "Local State").write_text("{}", encoding="utf-8")
     fill(tmp_path / "somebody-else", ("Default/Cache",))
     browser.trim_home(tmp_path)
-    for profile in (tmp_path / "browser-profile", tmp_path / "copy-2" / "browser-profile"):
+    for profile in profiles:
         left = sorted(f.relative_to(profile).as_posix() for f in profile.rglob("*") if f.is_file())
         assert left == ["Default/Local Storage/data", "Default/Preferences", "Local State"], left
     assert (tmp_path / "somebody-else" / "Default" / "Cache" / "data").exists(), "only EqVoice's own profiles"

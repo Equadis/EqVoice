@@ -135,7 +135,7 @@ class SetupWindow:
         self.root.bind("<Escape>", lambda _e: self.root.destroy())
 
 
-def _work(events: queue.Queue, stopped: threading.Event, game: str) -> None:
+def _work(events: queue.Queue, stopped: threading.Event, games: list) -> None:
     def step(fraction: float, text: str) -> None:
         events.put(("step", fraction, text))
 
@@ -146,8 +146,8 @@ def _work(events: queue.Queue, stopped: threading.Event, game: str) -> None:
                 raise SystemExit(setup_app.EXIT_GAME_OPEN)
 
     try:
-        rep = setup_app.do_setup(game, ask=lambda: installer.pick_folder("Choose the folder that contains WoW.exe"), step=step, wait_for_close=wait_for_close)
-        events.put(("end", setup_app.EXIT_OK, "EqVoice is ready", "\n\n".join(rep.warnings) or setup_app.READY))
+        rep = setup_app.do_setup(games, ask=lambda: installer.pick_folder("Choose the folder that contains WoW.exe"), step=step, wait_for_close=wait_for_close)
+        events.put(("end", setup_app.EXIT_OK, "EqVoice is ready", "\n\n".join(rep.warnings) or setup_app.ready_text(rep.manifest)))
     except setup_app.SetupError as e:
         log.error("%s", e)
         events.put(("end", e.code, "EqVoice was not installed", str(e)))
@@ -158,10 +158,10 @@ def _work(events: queue.Queue, stopped: threading.Event, game: str) -> None:
         events.put(("end", setup_app.EXIT_FAILED, "EqVoice was not installed", "%s: %s" % (type(e).__name__, e)))
 
 
-def run(game: str = "") -> int:
+def run(games: list = ()) -> int:
     root = tk.Tk()
     window, stopped = SetupWindow(root), threading.Event()
-    worker = threading.Thread(target=_work, args=(window.events, stopped, game), name="setup")
+    worker = threading.Thread(target=_work, args=(window.events, stopped, games), name="setup")
     worker.start()
     root.mainloop()
     stopped.set()                                             # closed early: a copy in progress is finished, not cut off

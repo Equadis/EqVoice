@@ -104,6 +104,11 @@ function Lookup.Scan(now)
 	local me = OV.character
 	local checked, loaded, missed = 0, 0, 0
 	local done = {}
+	local together = OV.Together.names
+	for name in pairs(together) do                 -- full volume wherever they stand: nothing to look up, and no direction
+		done[name] = true
+		Lookup.tokens[name] = nil
+	end
 
 	local function visit(name)
 		local inf = Lookup.info[name]
@@ -129,7 +134,7 @@ function Lookup.Scan(now)
 	for i = 1, Lookup.n do
 		local name = Lookup.order[i]
 		local inf = Lookup.info[name]
-		if inf.loadedAt and now - inf.loadedAt <= cfg.recent then visit(name) end
+		if not done[name] and inf.loadedAt and now - inf.loadedAt <= cfg.recent then visit(name) end
 	end
 	-- 2. names never looked up yet, within the budget
 	for i = 1, Lookup.n do
@@ -152,7 +157,10 @@ function Lookup.Scan(now)
 	for i = 1, Lookup.n do
 		local name = Lookup.order[i]
 		local inf = Lookup.info[name]
-		if inf.seenAt and now - inf.seenAt <= cfg.resultTtl and inf.dist <= cfg.report then
+		if together[name] then
+			nres = nres + 1
+			res[nres] = { name = name, dist = 0, flags = OV.Frame.R_PLAYER + OV.Frame.R_TOGETHER }
+		elseif inf.seenAt and now - inf.seenAt <= cfg.resultTtl and inf.dist <= cfg.report then
 			nres = nres + 1
 			res[nres] = { name = name, dist = inf.dist, flags = OV.Frame.R_PLAYER }
 		end

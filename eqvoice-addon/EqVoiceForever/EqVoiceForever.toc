@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: EqVoice
+## Notes: Proximity voice chat. Shows the EqVoice program where you are, as a small strip of coloured squares at the top of the screen.
+## Version: 1.2.0
+
+Frame.lua
+Core.lua

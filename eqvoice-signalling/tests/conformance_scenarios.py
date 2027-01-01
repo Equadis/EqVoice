@@ -141,6 +141,12 @@ def scenarios() -> list:
     s.advance(1)
     out.append(s)
 
+    s = Recorder("one battleground: 0 agrees with whatever an older client measured")
+    pair(s)
+    s.send("a", {"t": "proximity", "peers": [["Bobby", 0, 1]]})
+    s.send("b", {"t": "proximity", "peers": [["Alice", 45, 1]]})
+    out.append(s)
+
     s = Recorder("rounding of the shared distance")
     pair(s)
     s.send("a", {"t": "proximity", "peers": [["Bobby", 18.1, 1]]})
@@ -178,11 +184,57 @@ def scenarios() -> list:
     s = Recorder("malformed proximity")
     pair(s)
     for i, peers in enumerate(["nope", [["Bobby"]], [["Bobby", "far"]], [["Bobby", -1]], [["Bobby", 600]], [["Bobby", True]],
-                               [[5, 5]], [["B", 5]], [["Bob by", 5]], ["Bobby"], [None], [["Bobby", 5]] * 65, None, {}]):
+                               [[5, 5]], [["B", 5]], [["Bob by", 5]], ["Bobby"], [None], [["Bobby", 5]] * 101, None, {}]):
         s.send("a", {"t": "proximity", "peers": peers})
         s.advance(0.3)
     s.raw("a", '{"t":"proximity","peers":[["Bobby",NaN,1]]}')
     s.raw("a", '{"t":"proximity"}')
+    out.append(s)
+
+    # ----------------------------------------------------------------------- area
+    F = "Forever.Y'Shaarj"
+
+    s = Recorder("areas link neighbours and nobody else")
+    for c, name, realm in (("a", "Alice", F), ("b", "Bobby", F), ("c", "Carol", F), ("d", "Dave", F), ("x", "Xenia", "Y'Shaarj")):
+        s.connect(c); s.register(c, name, realm=realm)
+    s.send("a", {"t": "area", "cell": [0, 10, -5]})
+    s.send("b", {"t": "area", "cell": [0, 11, -4]})                              # touches at a corner: link, without a distance
+    s.send("c", {"t": "area", "cell": [0, 12, -5]})                              # next to Bobby, two away from Alice
+    s.send("d", {"t": "area", "cell": [1, 10, -5]})                              # the same square of another continent
+    s.send("x", {"t": "area", "cell": [0, 10, -5]})                              # the other game
+    s.send("a", {"t": "offer", "to": sid_for("b:Bobby"), "ep": 1, "data": {}})
+    s.send("a", {"t": "offer", "to": sid_for("c:Carol"), "ep": 1, "data": {}})
+    for _ in range(3):                                                           # an area does not age: pings are enough
+        s.advance(9)
+        for c in "abcdx":
+            s.send(c, {"t": "ping"})
+    s.send("b", {"t": "area", "cell": [0, 13, -5]})                              # leaves Alice, stays beside Carol
+    s.advance(4)
+    s.send("c", {"t": "area"})                                                   # into a dungeon
+    s.advance(4)
+    s.send("c", {"t": "area", "cell": [0, 13, -5]})
+    s.disconnect("c")
+    out.append(s)
+
+    s = Recorder("malformed areas")
+    s.connect("a")
+    s.send("a", {"t": "area", "cell": [0, 1, 1]})
+    s.register("a", "Alice", realm=F)
+    for cell in ([0, 1], [0, 1, 1, 1], [-1, 0, 0], [65536, 0, 0], [0, 1001, 0], [0, 0, -1001], [0, 0.5, 0], [0, True, 0], ["0", 0, 0], "x", {}, 5):
+        s.send("a", {"t": "area", "cell": cell})
+        s.advance(0.3)
+    for i in range(10):
+        s.send("a", {"t": "area", "cell": [0, i, 0]})
+    out.append(s)
+
+    s = Recorder("a crowded square", limits={"area_links": 2})
+    for c, name in (("a", "Alice"), ("b", "Bobby"), ("c", "Carol"), ("d", "Dave"), ("e", "Edgar")):
+        s.connect(c); s.register(c, name, realm=F)
+        s.send(c, {"t": "area", "cell": [0, 1 if c == "b" else 0, 0]})           # Alice has Bobby and Carol, who have each other
+    s.send("a", {"t": "proximity", "peers": [["Dave", 0, 1]]})
+    s.send("d", {"t": "proximity", "peers": [["Alice", 0, 1]]})                  # seen by name: not held back by the limit
+    s.disconnect("b")                                                            # a place free: Carol finds Dave or Edgar at the next tick
+    s.advance(1)
     out.append(s)
 
     # ---------------------------------------------------------------------- relay

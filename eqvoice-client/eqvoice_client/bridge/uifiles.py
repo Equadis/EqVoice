@@ -9,7 +9,7 @@ Status (written by the desktop client, read by the addon about twice a second):
     S level=ok mode=open mute=0 deaf=0 tx=1 talk=0 vol=100 near=2 conn=1 key=F9 game=1 hub=1 mic=ok app=0.2.0 boost=normal gate=auto gdb=-48 ...
     M Ready: Alice on Realm. 2 players in range, 1 connected.      headline, always one line
     N Second problem, third problem ...                             more lines (optional, at most 4)
-    P <name> <yards> <connected 0|1> <speaking 0|1> <direct|relay|-> [<state> [<muted 0|1>]]    one per player, nearest first
+    P <name> <yards, or = for a player in your battleground or dungeon> <connected 0|1> <speaking 0|1> <direct|relay|-> [<state> [<muted 0|1>]]    one per player, nearest first
     X <name> <name> ...                                             the mute list (optional, several lines when long)
     D <in|out> <n> <name of the device>                              the microphones and speakers Windows has (n = 1..8; the game's pickers add "system default" as 0)
 
@@ -191,7 +191,7 @@ def build_status(seq: int, ts: int, character: str, fields: dict, headline: str,
     for text in list(more)[:MAX_MORE]:
         lines.append("N " + (_line(text) or "-"))
     for p in list(peers)[:MAX_PEERS]:
-        lines.append("P %s %s %d %d %s %s %d %d %d" % (_word(p.get("name", "?")), _yards(p.get("dist")), 1 if p.get("connected") else 0,
+        lines.append("P %s %s %d %d %s %s %d %d %d" % (_word(p.get("name", "?")), "=" if p.get("together") else _yards(p.get("dist")), 1 if p.get("connected") else 0,
                                                         1 if p.get("speaking") else 0, _word(p.get("path") or "-"),
                                                         _state(p.get("state")), 1 if p.get("muted") else 0, 1 if p.get("blocked") else 0,
                                                         int(round(max(0.0, min(2.0, float(p.get("vol", 1.0)))) * 100))))
@@ -257,7 +257,7 @@ def parse_status(text: str) -> ParsedStatus:
         elif kind == "P":
             f = rest.split(" ")
             if len(f) >= 5:
-                out.peers.append({"name": f[0], "dist": None if f[1] == "-" else float(f[1]), "connected": f[2] == "1",
+                out.peers.append({"name": f[0], "dist": None if f[1] in "-=" else float(f[1]), **({"together": True} if f[1] == "=" else {}), "connected": f[2] == "1",
                                   "speaking": f[3] == "1", "path": f[4],
                                   "state": _state(f[5]) if len(f) > 5 else "-", "muted": len(f) > 6 and f[6] == "1",
                                   "blocked": len(f) > 7 and f[7] == "1", "vol": int(f[8]) if len(f) > 8 and f[8].isdigit() else 100})
