@@ -55,6 +55,7 @@ if IS_WINDOWS:
     user32.GetClientRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
     user32.ClientToScreen.argtypes = [wt.HWND, ctypes.POINTER(wt.POINT)]
     user32.IsWindow.argtypes = [wt.HWND]
+    user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
     gdi32.CreateCompatibleDC.argtypes = [wt.HDC]
     gdi32.CreateCompatibleDC.restype = wt.HDC
     gdi32.CreateCompatibleBitmap.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
@@ -130,6 +131,24 @@ def find_window(classes, title_part: str) -> Optional[int]:
     return found[0] if found else None
 
 
+def window_of_process(pid: int) -> Optional[int]:
+    """The largest visible top-level window of a process (a game may have small helper windows too)."""
+    best = (0, None)
+
+    def cb(hwnd, _):
+        nonlocal best
+        owner = wt.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            _x, _y, w, h = client_rect(hwnd)
+            best = max(best, (w * h + 1, hwnd), key=lambda b: b[0])
+        return True
+
+    if IS_WINDOWS:
+        user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return best[1]
+
+
 def client_rect(hwnd) -> tuple:
     """(x, y, w, h) of the window's client area in screen pixels."""
     rc = wt.RECT()
@@ -150,16 +169,21 @@ def region_for(corner: str, client: tuple, size: tuple) -> tuple:
 
 class OpticalSource(BridgeSource):
     kind = "optical"
+    frame: dict = {}                         # which kind of frame to look for, when it is not BF2 (arguments of decode_pixels)
 
     def __init__(self, cfg_bridge):
         super().__init__()
         self.cfg = cfg_bridge
+        self.region = tuple(cfg_bridge.region)
         self.interval = 1.0 / max(float(cfg_bridge.poll_hz), 1.0)
         self.grid: Optional[Grid] = None
         self.hwnd: Optional[int] = None
         self.fail_streak = 0
         self.status = {"kind": "optical", "window": "none", "client": None, "region": None, "locked": False,
                        "cell_px": None, "ok": 0, "fail": 0, "last_error": "", "grab_ms": 0.0}
+
+    def find(self) -> Optional[int]:
+        return find_window(self.cfg.window_classes, self.cfg.window_title)
 
     def capture_once(self) -> Optional[BridgeState]:
         if not IS_WINDOWS:
@@ -172,7 +196,7 @@ class OpticalSource(BridgeSource):
             s["window"] = "fixed screen region"
         else:
             if self.hwnd is None or not user32.IsWindow(self.hwnd):
-                self.hwnd = find_window(self.cfg.window_classes, self.cfg.window_title)
+                self.hwnd = self.find()
             if self.hwnd is None:
                 s.update(window="not found", locked=False, last_error="WoW window not found")
                 self.grid = None
@@ -185,7 +209,7 @@ class OpticalSource(BridgeSource):
             if client[2] < 100 or client[3] < 100:
                 s["last_error"] = "WoW client area is tiny"
                 return None
-            region = region_for(self.cfg.corner, client, tuple(self.cfg.region))
+            region = region_for(self.cfg.corner, client, self.region)
             s.update(window="found", client=list(client))
         s["region"] = list(region)
         import time as _t
@@ -197,7 +221,7 @@ class OpticalSource(BridgeSource):
             s["fail"] += 1
             return None
         s["grab_ms"] = round((_t.perf_counter() - t0) * 1000, 1)
-        r = decode_pixels(buf, region[2], region[3], "BGRA", hint=self.grid)
+        r = decode_pixels(buf, region[2], region[3], "BGRA", hint=self.grid, **self.frame)
         if r.ok:
             self.grid = r.grid
             self.fail_streak = 0

@@ -62,11 +62,12 @@ def main() -> int:
     if luajit:
         results.append(run("lua 5.0 lint", [PY, "tools/lint_lua50.py"], ROOT))
         results.append(run("addon suite (luajit)", [luajit, "eqvoice-addon/tests/run.lua"], ROOT))
-        fresh = Path(tempfile.mkdtemp()) / "vectors.json"
-        subprocess.run([luajit, "tools/gen_bridge_vectors.lua", str(fresh)], cwd=str(ROOT), capture_output=True)
-        same = fresh.exists() and filecmp.cmp(fresh, ROOT / "protocol" / "bridge_vectors.json", shallow=False)
-        print("%-28s %s" % ("bridge vectors up to date", "PASS" if same else "FAIL (run: luajit tools/gen_bridge_vectors.lua)"))
-        results.append(("vectors", same))
+        for kind in ("bridge", "forever"):
+            fresh = Path(tempfile.mkdtemp()) / "vectors.json"
+            subprocess.run([luajit, "tools/gen_%s_vectors.lua" % kind, str(fresh)], cwd=str(ROOT), capture_output=True)
+            same = fresh.exists() and filecmp.cmp(fresh, ROOT / "protocol" / ("%s_vectors.json" % kind), shallow=False)
+            print("%-28s %s" % (kind + " vectors up to date", "PASS" if same else "FAIL (run: luajit tools/gen_%s_vectors.lua)" % kind))
+            results.append((kind + " vectors", same))
     else:
         print("luajit not found: skipping the Lua checks")
 

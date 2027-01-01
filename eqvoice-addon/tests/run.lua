@@ -1191,6 +1191,7 @@ end
 
 require("panel_tests")(Stub, sec, check, eq)
 require("voice_ui_tests")(Stub, sec, check, eq)
+require("forever_tests")(Stub, sec, check, eq)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
 os.exit(failed)

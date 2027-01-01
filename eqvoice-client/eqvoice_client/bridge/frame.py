@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 VERSION = 2
 HEADER = 5
@@ -177,10 +177,11 @@ def encode_state(state: BridgeState, max_bytes: Optional[int] = None) -> bytes:
     return frame
 
 
-def decode_bytes(data: bytes) -> BridgeState:
+def open_frame(data: bytes, version: int = VERSION) -> bytes:
+    """The payload of a frame whose version, length and checksum are right."""
     if len(data) < HEADER + 2:
         raise FrameError("short")
-    if data[0] != VERSION:
+    if data[0] != version:
         raise FrameError("version")
     n = int.from_bytes(data[3:5], "big")
     if len(data) < n + HEADER + 2:
@@ -188,7 +189,11 @@ def decode_bytes(data: bytes) -> BridgeState:
     head = data[: n + HEADER]
     if crc16(head) != int.from_bytes(data[n + HEADER: n + HEADER + 2], "big"):
         raise FrameError("crc")
-    p = data[HEADER: n + HEADER]
+    return data[HEADER: n + HEADER]
+
+
+def decode_bytes(data: bytes) -> BridgeState:
+    p = open_frame(data)
     if len(p) < 22:
         raise FrameError("payload")
     pos = 20
@@ -351,7 +356,7 @@ def _sample(buf: bytes, width: int, height: int, grid: Grid, idxs, ro, go, bo, s
 
 
 def decode_at(buf: bytes, width: int, height: int, grid: Grid, fmt: str = "BGRA",
-              stride: Optional[int] = None) -> DecodeResult:
+              stride: Optional[int] = None, decode: Callable[[bytes], BridgeState] = decode_bytes, version: int = VERSION) -> DecodeResult:
     ro, go, bo = _FORMATS[fmt]
     stride = stride or width * 4
     try:
@@ -360,7 +365,7 @@ def decode_at(buf: bytes, width: int, height: int, grid: Grid, fmt: str = "BGRA"
             return DecodeResult(grid=grid, error="anchor")
         head = _sample(buf, width, height, grid, range(8, 8 + _HEADER_CELLS), ro, go, bo, stride)
         hb = cells_to_bytes([0] * 8 + head, HEADER)
-        if hb[0] != VERSION:
+        if hb[0] != version:
             return DecodeResult(grid=grid, error="version")
         total = HEADER + int.from_bytes(hb[3:5], "big") + 2
         ncells = -(-total * 8 // 6)
@@ -368,19 +373,20 @@ def decode_at(buf: bytes, width: int, height: int, grid: Grid, fmt: str = "BGRA"
             return DecodeResult(grid=grid, error="len")
         data = _sample(buf, width, height, grid, range(8, 8 + ncells), ro, go, bo, stride)
         raw = cells_to_bytes([0] * 8 + data, total)
-        return DecodeResult(state=decode_bytes(raw), grid=grid)
+        return DecodeResult(state=decode(raw), grid=grid)
     except FrameError as e:
         return DecodeResult(grid=grid, error=e.code)
 
 
 def decode_pixels(buf: bytes, width: int, height: int, fmt: str = "BGRA",
-                  stride: Optional[int] = None, hint: Optional[Grid] = None) -> DecodeResult:
-    """Decode one captured image. ``hint`` is tried first (the previous lock)."""
+                  stride: Optional[int] = None, hint: Optional[Grid] = None,
+                  decode: Callable[[bytes], BridgeState] = decode_bytes, version: int = VERSION) -> DecodeResult:
+    """Decode one captured image. ``hint`` is tried first (the previous lock). ``decode`` and ``version``: which kind of frame is expected."""
     if hint is not None:
-        r = decode_at(buf, width, height, hint, fmt, stride)
+        r = decode_at(buf, width, height, hint, fmt, stride, decode, version)
         if r.ok:
             return r
     grid = find_anchor(buf, width, height, fmt, stride)
     if grid is None:
         return DecodeResult(error="no_anchor")
-    return decode_at(buf, width, height, grid, fmt, stride)
+    return decode_at(buf, width, height, grid, fmt, stride, decode, version)
